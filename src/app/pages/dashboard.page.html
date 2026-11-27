@@ -1,8 +1,15 @@
-<section class="dashboard-heading"><div><div class="eyebrow">LIVE ATTENDANCE</div><h1>Event dashboard</h1><p>Attendance updates appear automatically across staff devices.</p></div><div class="dashboard-tools">
-<button type="button" class="secondary" [attr.aria-expanded]="settingsOpen" aria-controls="dashboard-settings" (click)="settingsOpen = !settingsOpen">Settings</button>
+<div class="pull-refresher" [class.dragging]="pull.distance > 0 && !refreshing" [class.ready]="pull.ready" [style.height.px]="refreshing ? 64 : pull.offset" [attr.aria-hidden]="!refreshing && !pull.distance">
+  <div class="pull-refresher-content">
+    <span *ngIf="!refreshing" class="pull-arrow" aria-hidden="true">↓</span>
+    <span *ngIf="refreshing" class="refresh-spinner" aria-hidden="true"></span>
+    <span>{{refreshing ? 'Refreshing…' : pull.ready ? 'Release to refresh' : 'Pull to refresh'}}</span>
+  </div>
+</div>
+<section class="dashboard-heading" [class.compact-heading]="!canSeeHeading"><div><div class="eyebrow">LIVE ATTENDANCE</div><h1 *ngIf="canSeeHeading">Event dashboard</h1><p *ngIf="canSeeHeading">Attendance updates appear automatically across staff devices.</p></div><div class="dashboard-tools">
+<button type="button" class="secondary" *ngIf="canSeeSettings" [attr.aria-expanded]="settingsOpen" aria-controls="dashboard-settings" (click)="settingsOpen = !settingsOpen">Settings</button>
 <button class="secondary" (click)="logout()">Sign out</button>
 </div></section>
-<section id="dashboard-settings" class="panel settings-panel" *ngIf="settingsOpen" aria-label="Dashboard settings" (keydown.escape)="settingsOpen = false">
+<section id="dashboard-settings" class="panel settings-panel" *ngIf="canSeeSettings && settingsOpen" aria-label="Dashboard settings" (keydown.escape)="settingsOpen = false">
   <h2>Settings</h2><p>Manage attendance data and refresh the dashboard.</p>
   <div class="settings-actions">
     <button type="button" class="secondary" [disabled]="loading || refreshing" (click)="refresh()">{{refreshing ? 'Refreshing…' : 'Refresh attendees'}}</button>
@@ -11,12 +18,16 @@
   </div>
   <p>Export includes all eligible attendees. Import is available to administrators.</p>
 </section>
-<p class="refresh-hint">Pull down at the top to refresh, or use Settings.</p>
-<div class="refresh-status" role="status" aria-live="polite">
+<div class="refresh-status" role="status" aria-live="polite" aria-atomic="true">
   <span *ngIf="refreshing">Refreshing attendees…</span>
-  <span *ngIf="!refreshing && pull.distance > 0">{{pull.distance >= pull.threshold ? 'Release to refresh' : 'Pull down to refresh'}}</span>
-  <span *ngIf="!refreshing && !pull.distance && refreshMessage">{{refreshMessage}}</span>
+  <span *ngIf="!refreshing && pull.ready">Release to refresh</span>
+  <span class="refresh-success" *ngIf="!refreshing && !pull.distance && refreshMessage"><span class="refresh-success-icon" aria-hidden="true">✓</span><span>{{refreshMessage}}</span></span>
 </div>
-<div class="stats"><div class="panel"><span>Eligible attendees</span><strong>{{eligible.length}}</strong></div><div class="panel"><span>Present</span><strong>{{count('present')}}</strong></div><div class="panel"><span>Absent</span><strong>{{count('absent')}}</strong></div><div class="panel"><span>Pending</span><strong>{{count('pending')}}</strong></div></div>
-<div class="panel attendance-panel"><div class="inline heading"><div><h2>Attendance check-in</h2><p>Search by ticket Number number</p></div><span class="live">● Live</span></div><input [(ngModel)]="query" placeholder="Search ticket number" aria-label="Search attendees"/><p class="error" *ngIf="error">{{error}}</p><p class="success" *ngIf="message">{{message}}</p><p *ngIf="loading">Loading attendees…</p>
-<div class="table-scroll"><table role="table" aria-label="Eligible attendee attendance"><thead><tr><th>Ticket Number</th><th>Ticket</th><th>Status</th><th>Last updated</th><th>Actions</th></tr></thead><tbody><tr class="attendee-row" *ngFor="let person of filtered"><td data-label="Ticket Number"><strong>{{person.employeeId}}</strong></td><td data-label="Ticket">{{person.ticketNumber || '—'}}</td><td data-label="Status"><span class="pill" [ngClass]="person.attendance?.status">{{person.attendance?.status || 'pending'}}</span></td><td data-label="Last updated">{{person.attendance?.checkedInAt ? (person.attendance.checkedInAt | date:'medium') : '—'}}</td><td class="action-cell"><div class="actions" role="group" [attr.aria-label]="'Attendance actions for ' + person.employeeId"><button [disabled]="busyId===person.employeeId || person.attendance?.status==='present'" (click)="update(person,'present')">Present</button><button class="secondary" [disabled]="busyId===person.employeeId || person.attendance?.status==='absent'" (click)="update(person,'absent')">Absent</button><button class="text-button" [disabled]="busyId===person.employeeId || person.attendance?.status==='pending'" (click)="update(person,'pending')">Reset</button></div></td></tr><tr *ngIf="!filtered.length"><td colspan="5">No matching eligible attendees.</td></tr></tbody></table></div></div>
+<div class="stats" *ngIf="canSeeStats"><div class="panel"><span>Eligible attendees</span><strong>{{eligible.length}}</strong></div><div class="panel"><span>Present</span><strong>{{count('present')}}</strong></div><div class="panel"><span>Absent</span><strong>{{count('absent')}}</strong></div><div class="panel"><span>Pending</span><strong>{{count('pending')}}</strong></div></div>
+<div class="panel attendance-panel"><div class="inline heading"><div><h2>Attendance check-in</h2><p>Search by ticket number</p></div><span class="live">● Live</span></div><input [(ngModel)]="query" placeholder="Search ticket number" aria-label="Search attendees"/><p class="error" *ngIf="error">{{error}}</p><p class="success" *ngIf="message">{{message}}</p><p *ngIf="loading">Loading attendees…</p>
+<div class="attendance-tabs" role="group" aria-label="Attendance lists">
+  <button type="button" *ngFor="let status of attendanceStatuses" [class.selected]="activeAttendanceStatus===status" [attr.aria-pressed]="activeAttendanceStatus===status" (click)="activeAttendanceStatus=status">{{status}}</button>
+</div>
+<section class="attendance-group" *ngFor="let group of attendanceGroups; trackBy: trackAttendanceGroup" [attr.aria-labelledby]="'attendance-'+group.status">
+<h3 [id]="'attendance-'+group.status">{{group.label}}</h3>
+<div class="table-scroll"><table role="table" [attr.aria-label]="group.label+' attendees'"><thead><tr><th>Ticket Number</th><th>Ticket</th><th>Status</th><th>Last updated</th><th>Actions</th></tr></thead><tbody><tr class="attendee-row" *ngFor="let person of group.attendees; trackBy: trackAttendee"><td data-label="Ticket Number"><strong>{{person.employeeId}}</strong></td><td data-label="Ticket">{{person.ticketNumber || '—'}}</td><td data-label="Status"><span class="pill" [ngClass]="person.attendance?.status">{{person.attendance?.status || 'pending'}}</span></td><td data-label="Last updated">{{person.attendance?.checkedInAt ? (person.attendance.checkedInAt | date:'medium') : '—'}}</td><td class="action-cell"><div class="actions" role="group" [attr.aria-label]="'Attendance actions for ' + person.employeeId"><button [disabled]="busyId===person.employeeId || person.attendance?.status==='present'" (click)="update(person,'present')">Present</button><button class="secondary" [disabled]="busyId===person.employeeId || person.attendance?.status==='absent'" (click)="update(person,'absent')">Absent</button><button class="text-button" [disabled]="busyId===person.employeeId || person.attendance?.status==='pending'" (click)="update(person,'pending')">Reset</button></div></td></tr><tr *ngIf="!group.attendees.length && !loading"><td colspan="5">No matching {{group.status}} attendees.</td></tr></tbody></table></div></section></div>

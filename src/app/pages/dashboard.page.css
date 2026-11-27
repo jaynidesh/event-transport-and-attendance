@@ -136,6 +136,82 @@ button:focus-visible {
 
 .settings-panel { margin-bottom: 18px; border-top: 3px solid var(--gold); }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 12px; }
-.refresh-hint { font-size: 13px; margin-bottom: 4px; }
-.refresh-status { min-height: 28px; color: var(--forest); font-size: 14px; margin-bottom: 8px; }
+.refresh-status { color: var(--forest); font-size: 14px; margin-bottom: 8px; }
+.pull-refresher { overflow: hidden; transition: height 220ms ease-out; color: var(--forest); }
+.pull-refresher.dragging { transition: none; }
+.pull-refresher-content { height: 64px; display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 14px; }
+.pull-arrow { display: inline-block; font-size: 28px; line-height: 1; transition: transform 180ms ease; }
+.pull-refresher.ready .pull-arrow { transform: rotate(180deg); }
+.refresh-spinner { width: 22px; height: 22px; border: 3px solid var(--border); border-top-color: var(--forest); border-radius: 50%; animation: refresh-spin 750ms linear infinite; }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .pull-refresher, .pull-arrow { transition: none; }
+  .refresh-spinner { animation: none; }
+}
 @media(max-width:750px) { .settings-actions { flex-direction: column; } .settings-actions button { width: 100%; } }
+
+.refresh-success {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #cce0d2;
+  border-radius: 12px;
+  background: #edf6ef;
+  color: var(--forest);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.refresh-success-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--forest);
+  color: #fff;
+  font-size: 12px;
+}
+
+.dashboard-heading.compact-heading {
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.dashboard-heading.compact-heading > div {
+  flex: 0 0 auto;
+}
+
+.attendance-group { margin-top: 24px; }
+.attendance-group + .attendance-group { padding-top: 20px; border-top: 1px solid var(--border); }
+.attendance-group h3 { margin: 0; color: var(--forest); font-size: 17px; }
+.attendance-group .table-scroll { margin-top: 10px; }
+
+.attendance-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  margin-top: 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--sand);
+}
+.attendance-tabs button {
+  min-width: 0;
+  min-height: 26px;
+  padding: 3px 6px;
+  font-size: 12px;
+  line-height: 18px;
+  background: transparent;
+  color: var(--forest);
+  text-transform: capitalize;
+}
+.attendance-tabs button.selected {
+  background: var(--forest);
+  color: #fff;
+  box-shadow: 0 2px 5px rgba(23, 62, 50, .15);
+}

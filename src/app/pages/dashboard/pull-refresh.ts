@@ -1,6 +1,9 @@
 export class PullRefresh {
   readonly threshold = 80;
   distance = 0;
+  // Resist the drag visually while keeping the release threshold predictable.
+  get offset() { return this.distance <= this.threshold ? this.distance * 0.75 : 60 + (this.distance - this.threshold) * 0.25; }
+  get ready() { return this.distance >= this.threshold; }
   private origin: {x: number; y: number} | null = null;
   start(x: number, y: number, allowed: boolean) {
     this.cancel();

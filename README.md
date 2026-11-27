@@ -143,3 +143,27 @@ Public transport lookup accepts `001` for `EMP001`. Exact IDs take precedence: i
 ## Dashboard settings and refresh
 
 Open **Settings** on the dashboard for **Refresh attendees**, **Export CSV**, and (for admins) **Import employees**. On touch devices, pull downward at the top of the dashboard until “Release to refresh” appears. Gestures beginning on controls or the attendee table are ignored. Refresh preserves the current search and existing rows, keeps live updates subscribed, and reports failures without clearing the list. Firebase may return cached data when offline; a successful refresh is not proof of server connectivity. Device gesture verification remains a release smoke check.
+
+### Moderator access
+
+Active moderators can sign in, search attendees, update attendance and pull down to refresh. They do not see the dashboard Settings button or panel (including CSV export and import). Staff and administrators retain Settings access; imports remain administrator-only.
+
+Using the same Firebase Admin credentials and `FIREBASE_DATABASE_URL` as the other grant scripts:
+
+```bash
+npm run grant-moderator -- YOUR_AUTH_UID eoy2026
+```
+
+This updates `events/eoy2026/staff/YOUR_AUTH_UID` to `role: "moderator", active: true`, preserving other fields. The Firebase Authentication account must already exist. Reload the dashboard after changing a role. Deploy Hosting to publish the UI change; no database rules or Functions changes are required. Hiding Settings does not remove the attendee read access needed for check-in.
+
+### Check-in access
+
+The `checkin` role has the same attendance access as `moderator`, with both Settings and the statistics panels hidden. Moderators still see statistics. Active check-in users can search attendees, mark attendance and pull down to refresh.
+
+Using the Firebase Admin credentials and `FIREBASE_DATABASE_URL` described above:
+
+```bash
+npm run grant-checkin -- YOUR_AUTH_UID eoy2026
+```
+
+The account must already exist in Firebase Authentication. The script updates its event staff record to `role: "checkin", active: true`, preserving other fields. Reload the dashboard after a role change. This UI change requires Hosting deployment only; it does not change database read access.

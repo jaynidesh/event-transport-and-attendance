@@ -10,6 +10,8 @@
     "grant-staff": "node scripts/grant-staff.cjs",
     "test:import": "node --test functions/import-data.test.js functions/import-handler.test.js",
     "test": "node --test scripts/*.test.cjs functions/*.test.js",
+    "grant-checkin": "node scripts/grant-checkin.cjs",
+    "grant-moderator": "node scripts/grant-moderator.cjs",
     "grant-admin": "node scripts/grant-admin.cjs",
     "android:sync": "npm run build && cap sync android",
     "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug"

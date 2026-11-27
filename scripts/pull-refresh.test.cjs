@@ -16,3 +16,12 @@ test('short pulls, horizontal gestures, upward scrolling and disallowed starts n
 test('cancellation clears the gesture',()=>{
  const pull=new PullRefresh();pull.start(0,0,true);pull.move(0,100);pull.cancel();assert.equal(pull.release(),false);
 });
+
+test('indicator resists dragging and becomes ready at the release threshold',()=>{
+ const pull=new PullRefresh();pull.start(0,0,true);
+ pull.move(0,40);assert.equal(pull.offset,30);assert.equal(pull.ready,false);
+ pull.move(0,80);assert.equal(pull.offset,60);assert.equal(pull.ready,true);
+ pull.move(0,120);assert.equal(pull.offset,70);
+ pull.move(0,40);assert.equal(pull.ready,false);assert.equal(pull.release(),false);
+ assert.equal(pull.offset,0);
+});

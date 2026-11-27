@@ -4,6 +4,18 @@ const {getDatabase}=require('firebase-admin/database');
 const {initializeApp}=require('firebase-admin/app');
 initializeApp();
 const allowedEvents=new Set(['eoy2026']);
+exports.getEventNotice=onCall({region:'us-central1',maxInstances:10,concurrency:20,invoker:'public'},async request=>{
+ const eventId=request.data?.eventId;
+ if(!allowedEvents.has(eventId))throw new HttpsError('invalid-argument','Invalid event.');
+ const snapshot=await getDatabase().ref(`events/${eventId}/settings`).get();
+ const settings=snapshot.val()||{};
+ return {
+  eventName:settings.eventName||'',
+  emergencyContactName:settings.emergencyContactName||'',
+  emergencyPhone:settings.emergencyPhone||'',
+  departureNotice:settings.departureNotice||''
+ };
+});
 const normalize=(id)=>typeof id==='string'?id.trim().toUpperCase():'';
 exports.lookupTransport=onCall({region:'us-central1',maxInstances:10,concurrency:20,invoker:'public'},async request=>{
  const id=normalize(request.data?.employeeId),eventId=request.data?.eventId;
@@ -15,7 +27,7 @@ exports.lookupTransport=onCall({region:'us-central1',maxInstances:10,concurrency
  const tx=await quotaRef.transaction(v=>v===null?1:(v>=15?undefined:v+1),undefined,false);
  if(!tx.committed)throw new HttpsError('resource-exhausted','Too many lookups. Try again later.');
  // These quota nodes must be periodically removed using a scheduled cleanup job or TTL process.
- const [match,settingsSnap]=await Promise.all([findAttendee(id,
+ const match=await findAttendee(id,
   async candidate=>(await db.ref(`events/${eventId}/attendees/${candidate}`).get()).val(),
   async()=>{
    const ticket=request.data.employeeId.trim();
@@ -24,11 +36,11 @@ exports.lookupTransport=onCall({region:'us-central1',maxInstances:10,concurrency
   }).catch(error=>{
    if(error.code==='ambiguous-ticket')throw new HttpsError('failed-precondition',error.message);
    throw error;
-  }),db.ref(`events/${eventId}/settings`).get()]);
+  });
  if(!match)throw new HttpsError('not-found','No transport assignment found for this ticket number.');
- const attendee=match.attendee;const settings=settingsSnap.val()||{};
+ const attendee=match.attendee;
  if(!attendee.transport?.pickup&&!attendee.transport?.dropoff)throw new HttpsError('not-found','No transport assignment found for this ticket number.');
- return {employeeId:match.id,ticketNumber:attendee.ticketNumber||'',transport:attendee.transport,eventName:settings.eventName||'',emergencyPhone:settings.emergencyPhone||'',emergencyContactName:settings.emergencyContactName||'',departureNotice:settings.departureNotice||''};
+ return {employeeId:match.id,ticketNumber:attendee.ticketNumber||'',transport:attendee.transport};
 });
 
 const {createImportHandler}=require('./import-handler');
