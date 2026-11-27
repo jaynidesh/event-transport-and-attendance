@@ -49,8 +49,8 @@ function parseImport(csv) {
     if(cells.length!==headers.length){errors.push(prefix+'Column count does not match the header.');return;}
     const values=Object.fromEntries(headers.map((h,i)=>[h,cells[i].trim()]));
     const employeeId=values.employeeId.toUpperCase();
-    if(!/^[A-Z0-9_-]{2,40}$/.test(employeeId))errors.push(prefix+'Employee ID must be 2–40 letters, digits, underscores or hyphens.');
-    if(ids.has(employeeId))errors.push(prefix+`Duplicate Employee ID: ${employeeId}.`);ids.add(employeeId);
+    if(!/^[A-Z0-9_-]{2,40}$/.test(employeeId))errors.push(prefix+'Ticket number must be 2–40 letters, digits, underscores or hyphens.');
+    if(ids.has(employeeId))errors.push(prefix+`Duplicate ticket number: ${employeeId}.`);ids.add(employeeId);
     if(!['attending','not_attending'].includes(values.registrationStatus))errors.push(prefix+'registrationStatus must be attending or not_attending.');
     if(values.ticketNumber){
       if(!/^[A-Za-z0-9_-]{1,40}$/.test(values.ticketNumber))errors.push(prefix+'Ticket must be 1–40 letters, digits, underscores or hyphens.');

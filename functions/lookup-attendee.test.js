@@ -18,3 +18,15 @@ test('full IDs remain exact and nonexistent shorthand returns null',async()=>{
  assert.equal(await findAttendee('ABC001',s.read),null);
  assert.ok(!s.reads.includes('EMPABC001'));
 });
+test('ticket fallback returns the actual ticket number and preserves ticket zeros',async()=>{
+ let searched;
+ const result=await findAttendee('005001',async()=>null,async ticket=>{searched=ticket;return [{id:'EMP123',attendee:{employeeId:'EMP123',ticketNumber:'005001'}}];});
+ assert.equal(searched,'005001');assert.equal(result.id,'EMP123');
+});
+test('duplicate tickets are rejected rather than selecting an arbitrary employee',async()=>{
+ await assert.rejects(findAttendee('5001',async()=>null,async()=>[{id:'A'},{id:'B'}]),{code:'ambiguous-ticket'});
+});
+test('exact employee matches do not query tickets',async()=>{
+ const result=await findAttendee('EMP001',async()=>({employeeId:'EMP001'}),async()=>{throw new Error('Unexpected ticket query');});
+ assert.equal(result.id,'EMP001');
+});

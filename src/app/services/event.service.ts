@@ -7,7 +7,7 @@ import { Attendee,AttendanceStatus,LookupResult } from './models';
 @Injectable({providedIn:'root'})
 export class EventService {
  private root=`events/${environment.eventId}`;
- async lookup(id:string):Promise<LookupResult> {const call=httpsCallable<{employeeId:string;eventId:string},LookupResult>(functions,'lookupTransport'); const result=await call({employeeId:id.trim().toUpperCase(),eventId:environment.eventId});return result.data;}
+ async lookup(id:string):Promise<LookupResult> {const call=httpsCallable<{employeeId:string;eventId:string},LookupResult>(functions,'lookupTransport'); const result=await call({employeeId:id.trim(),eventId:environment.eventId});return result.data;}
  subscribeAttendees(callback:(attendees:Attendee[])=>void,error:(message:string)=>void):()=>void {return onValue(ref(database,`${this.root}/attendees`),snapshot=>{const raw=snapshot.val()||{};callback(Object.values(raw) as Attendee[]);},err=>error(err.message));}
  async refreshAttendees():Promise<Attendee[]> {
   const snapshot=await get(ref(database,`${this.root}/attendees`));

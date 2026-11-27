@@ -5,14 +5,14 @@
 <section class="panel">
   <h2>1. Prepare your CSV</h2>
   <p><a class="download" href="/templates/event-attendees-template.csv" download>Download CSV template</a></p>
-  <p>Open the template in Excel, replace the example row, and save as <strong>CSV UTF-8 (comma delimited)</strong>. Format Employee ID, ticket and phone columns as Text to preserve leading zeros.</p>
-  <p><strong>Required:</strong> employeeId and registrationStatus (attending or not_attending). Ticket and transport details are optional. Up to 500 employees and 1 MB per file.</p>
+  <p>Open the template in Excel, replace the example row, and save as <strong>CSV UTF-8 (comma delimited)</strong>. Format Ticket Number, ticket and phone columns as Text to preserve leading zeros.</p>
+  <p><strong>Required:</strong> ticket number and registrationStatus (attending or not_attending). Ticket and transport details are optional. Up to 500 employees and 1 MB per file.</p>
   <h2>2. Upload and validate</h2>
   <label class="overwrite-option"><input type="checkbox" [checked]="overwriteExisting" [disabled]="busy" (change)="changeOverwrite($event)" /> Overwrite existing employees</label>
   <p>When checked, nonblank CSV values update matching employees. When unchecked, matching employees are skipped entirely and only new employees are created. Attendance is always preserved.</p>
   <label for="attendee-csv">Employee CSV file</label>
   <input id="attendee-csv" type="file" accept=".csv,text/csv" [disabled]="busy" (change)="selectFile($event)" aria-describedby="import-policy" />
-  <p id="import-policy">Matching Employee IDs are updated or skipped according to the option above. Blank optional fields keep existing values. Existing attendance and employees outside this file are preserved. New employees start as pending.</p>
+  <p id="import-policy">Matching Ticket Numbers are updated or skipped according to the option above. Blank optional fields keep existing values. Existing attendance and employees outside this file are preserved. New employees start as pending.</p>
   <p *ngIf="busy" role="status">{{committing ? 'Importing employees… Keep this page open.' : 'Validating CSV and checking existing records…'}}</p>
   <p class="error" *ngIf="error" role="alert">{{error}}</p>
   <p class="success" *ngIf="message" role="status">{{message}}</p>
