@@ -48,3 +48,10 @@ exports.importAttendees=onCall(
  {region:'us-central1',maxInstances:5,concurrency:10,timeoutSeconds:120,invoker:'public'},
  createImportHandler(getDatabase(),HttpsError,allowedEvents)
 );
+
+// Admin-only shared prize draw. The handler checks authorization on reads and at commit.
+const {createLotteryHandler}=require('./lottery');
+exports.lottery=onCall(
+ {region:'us-central1',maxInstances:5,concurrency:10,timeoutSeconds:60,invoker:'public'},
+ createLotteryHandler(getDatabase(),HttpsError,allowedEvents)
+);

@@ -7,6 +7,7 @@
 </div>
 <section class="dashboard-heading" [class.compact-heading]="!canSeeHeading"><div><div class="eyebrow">LIVE ATTENDANCE</div><h1 *ngIf="canSeeHeading">Event dashboard</h1><p *ngIf="canSeeHeading">Attendance updates appear automatically across staff devices.</p></div><div class="dashboard-tools">
 <button type="button" class="secondary" *ngIf="canSeeSettings" [attr.aria-expanded]="settingsOpen" aria-controls="dashboard-settings" (click)="settingsOpen = !settingsOpen">Settings</button>
+<button type="button" class="secondary" *ngIf="isAdmin" routerLink="/staff/lottery">Launch lottery draw</button>
 <button class="secondary" (click)="logout()">Sign out</button>
 </div></section>
 <section id="dashboard-settings" class="panel settings-panel" *ngIf="canSeeSettings && settingsOpen" aria-label="Dashboard settings" (keydown.escape)="settingsOpen = false">

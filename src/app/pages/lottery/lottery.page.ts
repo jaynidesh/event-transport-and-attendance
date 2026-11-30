@@ -1,0 +1,175 @@
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { LotteryService, LotteryState } from '../../services/lottery.service';
+
+@Component({
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterLink],
+  templateUrl: './lottery.page.html',
+  styleUrl: './lottery.page.css',
+})
+export class LotteryPage implements OnInit, OnDestroy {
+  @ViewChild('prizeDialog') prizeDialog?: ElementRef<HTMLDialogElement>;
+  @ViewChild('drawStage', { static: true }) drawStage!: ElementRef<HTMLElement>;
+  state: LotteryState | null = null;
+  featured = 0;
+  displayTicket = '––––';
+  busy = false;
+  loading = true;
+  refreshing = false;
+  syncError = '';
+  actionError = '';
+  announcement = '';
+  editing = false;
+  draftPrizes: string[] = [];
+  settingsRevision = 0;
+  private destroyed = false;
+  private generation = 0;
+  private pollTimer?: ReturnType<typeof setInterval>;
+  private animationTimer?: ReturnType<typeof setInterval>;
+  private revealTimer?: ReturnType<typeof setTimeout>;
+  private resolveReveal?: () => void;
+
+  constructor(private lottery: LotteryService) {}
+  ngOnInit() {
+    void this.refresh();
+    this.pollTimer = setInterval(() => {
+      if (!this.busy && !this.refreshing && !this.editing && !document.hidden) void this.refresh();
+    }, 5000);
+  }
+  ngOnDestroy() {
+    this.destroyed = true;
+    this.generation++;
+    clearInterval(this.pollTimer);
+    this.stopAnimation();
+    if (document.fullscreenElement === this.drawStage.nativeElement) void document.exitFullscreen().catch(() => {});
+  }
+  get canDraw() { return !!this.state && !this.loading && !this.busy && !this.syncError && this.state.remainingCount > 0; }
+  get nextSlot() { return this.state?.winners.length || 0; }
+  get digits() { return Array.from(this.displayTicket); }
+  get history() { return [...(this.state?.history || [])].reverse(); }
+  get stageLabel() {
+    if (this.busy) return 'Drawing ticket…';
+    return this.state?.winners[this.featured] ? `Winning ticket · Prize ${this.featured + 1} of 5` : 'First draw · 1 of 5';
+  }
+  trackIndex(index: number) { return index; }
+  private accept(state: LotteryState) {
+    if (this.destroyed || (this.state && state.revision < this.state.revision)) return;
+    const changed = state.revision !== this.state?.revision;
+    this.state = state;
+    if (changed) this.featured = state.history.at(-1)?.slot ?? 0;
+    this.displayTicket = state.winners[this.featured]?.ticketNumber || '––––';
+    this.syncError = '';
+    if (changed) this.announcement = state.winners[this.featured]
+      ? `${state.prizes[this.featured]}, winning ticket ${this.displayTicket}`
+      : state.revision > 0 ? 'Draw results cleared. Ready for a new draw.' : '';
+  }
+  async refresh() {
+    const generation = ++this.generation;
+    this.refreshing = true;
+    try {
+      const state = await this.lottery.request({ action: 'state' });
+      if (generation === this.generation) this.accept(state);
+    } catch (error: any) {
+      if (!this.destroyed && generation === this.generation) this.syncError = error?.message || 'Unable to refresh the shared draw. Please retry.';
+    } finally {
+      if (!this.destroyed && generation === this.generation) { this.loading = false; this.refreshing = false; }
+    }
+  }
+  selectPrize(slot: number) {
+    if (this.busy || !this.state?.winners[slot]) return;
+    this.featured = slot;
+    this.displayTicket = this.state.winners[slot].ticketNumber;
+  }
+  async draw(slot: number) {
+    if (!this.canDraw || !this.state || slot < 0 || slot > this.nextSlot || slot >= 5) return;
+    const revision = this.state.revision;
+    const oldWinner = this.state.winners[slot];
+    if (oldWinner && !confirm(`Ticket ${oldWinner.ticketNumber} did not come forward for ${this.state.prizes[slot]}? Replace this winner and exclude their ticket from all remaining draws?`)) return;
+    this.generation++; // Discard a read that began before this command.
+    this.refreshing = false;
+    this.busy = true;
+    this.actionError = '';
+    this.featured = slot;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const pool = this.state.previewTickets;
+    if (!reduced) this.animationTimer = setInterval(() => {
+      this.displayTicket = pool[Math.floor(Math.random() * pool.length)] || '––––';
+    }, 85);
+    const reveal = new Promise<void>(resolve => {
+      this.resolveReveal = resolve;
+      this.revealTimer = setTimeout(resolve, reduced ? 0 : 5000);
+    });
+    try {
+      const [state] = await Promise.all([
+        this.lottery.request({ action: 'draw', slot, expectedRevision: revision, requestId: crypto.randomUUID() }), reveal,
+      ]);
+      this.stopAnimation();
+      if (!this.destroyed) this.accept(state);
+    } catch (error: any) {
+      this.stopAnimation();
+      if (!this.destroyed) {
+        this.actionError = `${error?.message || 'The draw request failed.'} The latest saved results have been requested; review them before drawing again.`;
+        await this.refresh();
+        this.displayTicket = this.state?.winners[this.featured]?.ticketNumber || '––––';
+      }
+    } finally { if (!this.destroyed) this.busy = false; }
+  }
+  private stopAnimation() {
+    clearInterval(this.animationTimer);
+    clearTimeout(this.revealTimer);
+    this.resolveReveal?.();
+    this.resolveReveal = undefined;
+  }
+  openPrizes() {
+    if (!this.state || this.busy || this.syncError) return;
+    this.draftPrizes = [...this.state.prizes];
+    this.settingsRevision = this.state.revision;
+    this.editing = true;
+    this.actionError = '';
+    this.prizeDialog?.nativeElement.showModal();
+  }
+  async savePrizes() {
+    if (this.busy) return;
+    this.busy = true;
+    this.actionError = '';
+    this.generation++;
+    this.refreshing = false;
+    try {
+      const state = await this.lottery.request({ action: 'prizes', prizes: this.draftPrizes, expectedRevision: this.settingsRevision, requestId: crypto.randomUUID() });
+      if (!this.destroyed) { this.accept(state); this.closePrizes(); }
+    } catch (error: any) {
+      if (!this.destroyed) {
+        this.actionError = error?.message || 'Unable to save prize names.';
+        if (error?.code === 'functions/aborted') { this.closePrizes(); await this.refresh(); }
+      }
+    } finally { if (!this.destroyed) this.busy = false; }
+  }
+  async clearResults() {
+    if (!this.state?.history.length || this.busy || this.syncError) return;
+    if (!confirm('Are you sure you want to clear ALL draw results? This permanently clears all five winners, redraw history and ticket exclusions for every admin. Prize names and attendance records will be kept. This cannot be undone.')) return;
+    this.busy = true;
+    this.actionError = '';
+    this.generation++;
+    this.refreshing = false;
+    try {
+      const state = await this.lottery.request({ action: 'reset', confirmed: true, expectedRevision: this.settingsRevision, requestId: crypto.randomUUID() });
+      if (!this.destroyed) { this.accept(state); this.closePrizes(); }
+    } catch (error: any) {
+      if (!this.destroyed) {
+        this.actionError = `${error?.message || 'Unable to clear draw results.'} Review the refreshed results before trying again.`;
+        this.closePrizes();
+        await this.refresh();
+      }
+    } finally { if (!this.destroyed) this.busy = false; }
+  }
+  closePrizes() { this.prizeDialog?.nativeElement.close(); this.editing = false; }
+  async fullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await this.drawStage.nativeElement.requestFullscreen();
+    } catch { this.actionError = 'Fullscreen is unavailable. Use your browser’s fullscreen option.'; }
+  }
+}
