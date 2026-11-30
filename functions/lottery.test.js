@@ -18,16 +18,18 @@ function fixture(attendees=Object.fromEntries(Array.from({length:8},(_,i)=>['E'+
   draw(slot,revision=event.lottery?.revision||0,id){return this.call({action:'draw',slot,expectedRevision:revision,requestId:id||`request-${++sequence}`});}
  };
 }
-test('only present registered attendees with nonblank globally unique tickets enter; leading zeros survive',async()=>{
- const f=fixture({A:attendee('001'),B:attendee('2','pending'),C:attendee('3','absent'),D:attendee('4','present','not_attending'),E:attendee(''),F:attendee('dup'),G:attendee('dup','absent')});
- const state=await f.call();assert.equal(state.eligibleCount,1);assert.equal(state.remainingCount,1);assert.equal(state.excludedCount,2);
- assert.deepEqual(state.previewTickets,['001']);const result=await f.draw(0);assert.equal(result.winners[0].ticketNumber,'001');assert.equal(result.winners[0].employeeId,'A');
+test('all attendee records enter regardless of registration or attendance; missing and duplicate tickets stay excluded',async()=>{
+ const f=fixture({A:attendee('001'),B:attendee('2','pending'),C:attendee('3','absent'),D:attendee('4','present','not_attending'),E:attendee(''),F:attendee('dup'),G:attendee('dup','absent'),H:{ticketNumber:'005'}});
+ const state=await f.call();assert.equal(state.eligibleCount,5);assert.equal(state.remainingCount,5);assert.equal(state.excludedCount,3);
+ assert.deepEqual(state.previewTickets,['001','2','3','4','005']);
+ let result;for(let i=0;i<5;i++)result=await f.draw(i);
+ assert.deepEqual(result.winners.map(w=>w.ticketNumber).sort(),['001','005','2','3','4']);
 });
-test('five sequential draws produce distinct winners; sixth and skipped slots fail',async()=>{
+test('eight sequential draws produce distinct winners; ninth and skipped slots fail',async()=>{
  const f=fixture();await assert.rejects(f.draw(1),{code:'failed-precondition'});
- let state;for(let i=0;i<5;i++)state=await f.draw(i);
- assert.equal(new Set(state.winners.map(w=>w.employeeId)).size,5);assert.equal(new Set(state.winners.map(w=>w.ticketNumber)).size,5);
- assert.equal(state.history.length,5);await assert.rejects(f.draw(5),{code:'invalid-argument'});
+ let state;for(let i=0;i<8;i++)state=await f.draw(i);
+ assert.equal(new Set(state.winners.map(w=>w.employeeId)).size,8);assert.equal(new Set(state.winners.map(w=>w.ticketNumber)).size,8);
+ assert.equal(state.history.length,8);await assert.rejects(f.draw(8),{code:'invalid-argument'});
 });
 test('redraw replaces only selected prize and permanently excludes the old winner without changing attendance',async()=>{
  const f=fixture();await f.draw(0);const first=await f.draw(1),original=first.winners[0];
@@ -51,15 +53,15 @@ test('anonymous, non-admin, inactive and invalid event requests are rejected',as
  f.event.staff.admin.role='admin';f.event.staff.admin.active=false;await assert.rejects(f.call(),{code:'permission-denied'});
  await assert.rejects(f.call({eventId:'wrong'}),{code:'invalid-argument'});
 });
-test('transaction rechecks attendance and admin role, preserving unrelated event fields',async()=>{
- const f=fixture({A:attendee('001'),B:attendee('002')});f.before(event=>{event.attendees.A.attendance.status='absent';});
+test('transaction rechecks ticket validity and admin role, preserving unrelated event fields',async()=>{
+ const f=fixture({A:attendee('001'),B:attendee('002')});f.before(event=>{event.attendees.A.ticketNumber='';});
  const state=await f.draw(0);assert.equal(state.winners[0].ticketNumber,'002');assert.equal(f.event.settings.eventName,'EOY');
  f.before(event=>{event.staff.admin.active=false;});await assert.rejects(f.draw(0),{code:'permission-denied'});assert.equal(f.event.lottery.history.length,1);
 });
 test('pending prizes can be renamed with unique nonblank names; completed prizes are locked',async()=>{
- const f=fixture();const names=['A','B','C','D','E'];await f.call({action:'prizes',prizes:names,expectedRevision:0,requestId:'prize-settings'});
- await f.draw(0);await assert.rejects(f.call({action:'prizes',prizes:['Changed','B','C','D','E'],expectedRevision:2,requestId:'prize-settings-2'}),{code:'failed-precondition'});
- for(const prizes of [['A'],['A','A','C','D','E'],['A',' ','C','D','E']])await assert.rejects(f.call({action:'prizes',prizes,expectedRevision:2,requestId:'prize-settings-3'}),{code:'invalid-argument'});
+ const f=fixture();const names=['A','B','C','D','E','F','G','H'];await f.call({action:'prizes',prizes:names,expectedRevision:0,requestId:'prize-settings'});
+ await f.draw(0);await assert.rejects(f.call({action:'prizes',prizes:['Changed','B','C','D','E','F','G','H'],expectedRevision:2,requestId:'prize-settings-2'}),{code:'failed-precondition'});
+ for(const prizes of [['A'],['A','A','C','D','E','F','G','H'],['A',' ','C','D','E','F','G','H']])await assert.rejects(f.call({action:'prizes',prizes,expectedRevision:2,requestId:'prize-settings-3'}),{code:'invalid-argument'});
 });
 test('invalid command inputs are rejected without mutation',async()=>{
  const f=fixture();for(const data of [{action:'reset'},{action:'draw',slot:-1},{action:'draw',slot:0,expectedRevision:-1,requestId:'valid-id'},{action:'draw',slot:0,expectedRevision:0,requestId:''}])await assert.rejects(f.call(data),{code:'invalid-argument'});
@@ -107,4 +109,36 @@ test('reset requires explicit confirmation, current revision and active admin at
  assert.deepEqual(f.event,before);
  f.before(event=>{event.staff.admin.active=false;});
  await assert.rejects(f.call({...command,confirmed:true}),{code:'permission-denied'});assert.equal(f.event.lottery.winners.length,1);
+});
+
+test('existing five-prize draws expand without changing saved prizes or winners',async()=>{
+ const f=fixture();await f.draw(0);f.event.lottery.prizes=['One','Two','Three','Four','Five'];
+ const before=structuredClone(f.event.lottery);const state=await f.call();
+ assert.equal(state.prizes.length,8);assert.deepEqual(state.prizes.slice(0,5),before.prizes);
+ assert.equal(new Set(state.prizes).size,8);assert.deepEqual(state.winners,before.winners);
+ await f.draw(1);assert.equal(f.event.lottery.prizes.length,8);
+});
+test('lottery operators can view, draw and redraw but cannot manage prizes or clear results',async()=>{
+ const f=fixture();f.event.staff.admin.role='lottery_operator';
+ const state=await f.call();assert.equal(state.prizes.length,8);assert.equal(state.canManagePrizes,false);
+ const initial=await f.draw(0);const replacement=await f.draw(0);
+ assert.notEqual(initial.winners[0].ticketNumber,replacement.winners[0].ticketNumber);
+ const before=structuredClone(f.event);
+ await assert.rejects(f.call({action:'prizes',prizes:state.prizes,expectedRevision:2,requestId:'operator-prizes'}),{code:'permission-denied'});
+ await assert.rejects(f.call({action:'reset',confirmed:true,expectedRevision:2,requestId:'operator-reset'}),{code:'permission-denied'});
+ assert.deepEqual(f.event,before);
+});
+test('admin settings capability is rechecked when an admin becomes a lottery operator before commit',async()=>{
+ for(const action of ['prizes','reset']){
+  const f=fixture();const state=await f.call();assert.equal(state.canManagePrizes,true);
+  f.before(event=>{event.staff.admin.role='lottery_operator';});
+  await assert.rejects(f.call({action,prizes:state.prizes,confirmed:true,expectedRevision:0,requestId:'downgraded-admin'}),{code:'permission-denied'});
+  assert.equal(f.event.lottery,undefined);
+ }
+});
+test('inactive or revoked lottery operators cannot read or mutate lottery state',async()=>{
+ const f=fixture();f.event.staff.admin={active:false,role:'lottery_operator'};
+ await assert.rejects(f.call(),{code:'permission-denied'});
+ f.event.staff.admin.active=true;f.before(event=>{event.staff.admin.role='staff';});
+ await assert.rejects(f.draw(0),{code:'permission-denied'});assert.equal(f.event.lottery,undefined);
 });

@@ -9,6 +9,7 @@ export interface LotteryHistory {
   reason: 'initial-draw' | 'did-not-come-forward'; at: number; by: string;
 }
 export interface LotteryState {
+  canManagePrizes: boolean;
   revision: number; prizes: string[]; winners: LotteryWinner[]; history: LotteryHistory[];
   eligibleCount: number; remainingCount: number; excludedCount: number; previewTickets: string[];
 }

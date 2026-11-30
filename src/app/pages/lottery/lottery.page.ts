@@ -52,7 +52,7 @@ export class LotteryPage implements OnInit, OnDestroy {
   get history() { return [...(this.state?.history || [])].reverse(); }
   get stageLabel() {
     if (this.busy) return 'Drawing ticket…';
-    return this.state?.winners[this.featured] ? `Winning ticket · Prize ${this.featured + 1} of 5` : 'First draw · 1 of 5';
+    return this.state?.winners[this.featured] ? `Winning ticket · Prize ${this.featured + 1} of 8` : 'First draw · 1 of 8';
   }
   trackIndex(index: number) { return index; }
   private accept(state: LotteryState) {
@@ -84,7 +84,7 @@ export class LotteryPage implements OnInit, OnDestroy {
     this.displayTicket = this.state.winners[slot].ticketNumber;
   }
   async draw(slot: number) {
-    if (!this.canDraw || !this.state || slot < 0 || slot > this.nextSlot || slot >= 5) return;
+    if (!this.canDraw || !this.state || slot < 0 || slot > this.nextSlot || slot >= 8) return;
     const revision = this.state.revision;
     const oldWinner = this.state.winners[slot];
     if (oldWinner && !confirm(`Ticket ${oldWinner.ticketNumber} did not come forward for ${this.state.prizes[slot]}? Replace this winner and exclude their ticket from all remaining draws?`)) return;
@@ -100,7 +100,7 @@ export class LotteryPage implements OnInit, OnDestroy {
     }, 85);
     const reveal = new Promise<void>(resolve => {
       this.resolveReveal = resolve;
-      this.revealTimer = setTimeout(resolve, reduced ? 0 : 5000);
+      this.revealTimer = setTimeout(resolve, reduced ? 0 : 10000);
     });
     try {
       const [state] = await Promise.all([
@@ -124,7 +124,7 @@ export class LotteryPage implements OnInit, OnDestroy {
     this.resolveReveal = undefined;
   }
   openPrizes() {
-    if (!this.state || this.busy || this.syncError) return;
+    if (!this.state?.canManagePrizes || this.busy || this.syncError) return;
     this.draftPrizes = [...this.state.prizes];
     this.settingsRevision = this.state.revision;
     this.editing = true;
@@ -132,7 +132,7 @@ export class LotteryPage implements OnInit, OnDestroy {
     this.prizeDialog?.nativeElement.showModal();
   }
   async savePrizes() {
-    if (this.busy) return;
+    if (!this.state?.canManagePrizes || this.busy) return;
     this.busy = true;
     this.actionError = '';
     this.generation++;
@@ -143,13 +143,13 @@ export class LotteryPage implements OnInit, OnDestroy {
     } catch (error: any) {
       if (!this.destroyed) {
         this.actionError = error?.message || 'Unable to save prize names.';
-        if (error?.code === 'functions/aborted') { this.closePrizes(); await this.refresh(); }
+        if (['functions/aborted', 'functions/permission-denied'].includes(error?.code)) { this.closePrizes(); await this.refresh(); }
       }
     } finally { if (!this.destroyed) this.busy = false; }
   }
   async clearResults() {
-    if (!this.state?.history.length || this.busy || this.syncError) return;
-    if (!confirm('Are you sure you want to clear ALL draw results? This permanently clears all five winners, redraw history and ticket exclusions for every admin. Prize names and attendance records will be kept. This cannot be undone.')) return;
+    if (!this.state?.canManagePrizes || !this.state.history.length || this.busy || this.syncError) return;
+    if (!confirm('Are you sure you want to clear ALL draw results? This permanently clears all eight winners, redraw history and ticket exclusions for all lottery users. Prize names and attendance records will be kept. This cannot be undone.')) return;
     this.busy = true;
     this.actionError = '';
     this.generation++;

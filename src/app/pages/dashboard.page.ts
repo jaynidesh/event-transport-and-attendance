@@ -50,7 +50,7 @@ async refresh(){
 }
 get eligible(){return this.attendees.filter(a=>a.registrationStatus==='attending');}count(status:AttendanceStatus){return this.eligible.filter(a=>(a.attendance?.status||'pending')===status).length;}get attendanceGroups(){
  const q=this.query.trim().toLowerCase();
- const matches=this.eligible.filter(a=>!q||a.employeeId.toLowerCase().includes(q)||(a.ticketNumber||'').toLowerCase().includes(q));
+ const matches=this.eligible.filter(a=>!q||String(a.employeeId ?? '').toLowerCase().includes(q)||String(a.ticketNumber ?? '').toLowerCase().includes(q));
  return [this.activeAttendanceStatus].map(status=>({
   status,label:status.charAt(0).toUpperCase()+status.slice(1),
   attendees:matches.filter(a=>(a.attendance?.status||'pending')===status)

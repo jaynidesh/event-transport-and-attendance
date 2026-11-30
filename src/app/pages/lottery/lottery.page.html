@@ -1,34 +1,34 @@
-<section #drawStage class="draw-page" aria-label="Admin lottery draw">
+<section #drawStage class="draw-page" aria-label="Lottery draw">
   <header class="draw-toolbar">
-    <a routerLink="/staff/dashboard">← Dashboard</a>
+    <a routerLink="/staff/dashboard">← Staff home</a>
     <strong>✦ Lucky Ticket</strong>
     <div class="toolbar-actions">
-      <button type="button" (click)="openPrizes()" [disabled]="!state || busy || !!syncError">Prizes</button>
+      <button *ngIf="state?.canManagePrizes" type="button" (click)="openPrizes()" [disabled]="!state || busy || !!syncError">Prizes</button>
       <button type="button" (click)="fullscreen()">⛶ Full screen</button>
     </div>
   </header>
   <div class="draw-content">
-    <div class="draw-eyebrow">SBM STAFF END OF YEAR · 05/12/2026</div>
+    <div class="draw-eyebrow">SBM STAFF END OF YEAR PARTY · 05/12/2026</div>
     <h1><span aria-hidden="true">✦</span> Lucky Draw <span aria-hidden="true">✦</span></h1>
-    <p class="pool-summary" *ngIf="state">{{state.remainingCount}} tickets remaining · {{state.eligibleCount}} eligible attendees · Present only</p>
+    <p class="pool-summary" *ngIf="state">{{state.remainingCount}} tickets remaining · {{state.eligibleCount}} eligible tickets</p>
     <p *ngIf="loading" role="status">Loading the shared draw…</p>
-    <p class="draw-warning" *ngIf="state?.excludedCount">{{state?.excludedCount}} present attendee(s) excluded because their ticket is missing or duplicated.</p>
+    <p class="draw-warning" *ngIf="state?.excludedCount">{{state?.excludedCount}} attendee(s) excluded because their ticket is missing or duplicated.</p>
     <div class="draw-error" role="alert" *ngIf="syncError">{{syncError}} <button type="button" (click)="refresh()" [disabled]="refreshing || busy">Retry</button></div>
     <p class="draw-error" role="alert" *ngIf="actionError && !editing">{{actionError}}</p>
     <section class="marquee" [attr.aria-busy]="busy">
       <div class="draw-ticket">
         <div class="draw-eyebrow">{{stageLabel}}</div>
-        <h2>{{state?.prizes?.[featured] || 'Five prizes. Five lucky winners.'}}</h2>
+        <h2>{{state?.prizes?.[featured] || 'Eight prizes. Eight lucky winners.'}}</h2>
         <div class="digits" [class.long-ticket]="digits.length > 6" aria-hidden="true"><span class="digit" *ngFor="let digit of digits; trackBy: trackIndex">{{digit}}</span></div>
         <span class="sr-only" role="status" aria-atomic="true">{{announcement}}</span>
-        <button type="button" class="launch-draw" (click)="draw(nextSlot)" [disabled]="!canDraw || nextSlot >= 5">
-          {{busy ? 'Saving the draw…' : nextSlot >= 5 ? 'All five prizes drawn' : !state ? 'Loading…' : state.remainingCount === 0 ? 'No eligible tickets remain' : nextSlot ? 'Draw next · ' + state.prizes[nextSlot] : '✦ Draw winner'}}
+        <button type="button" class="launch-draw" (click)="draw(nextSlot)" [disabled]="!canDraw || nextSlot >= 8">
+          {{busy ? 'Saving the draw…' : nextSlot >= 8 ? 'All eight prizes drawn' : !state ? 'Loading…' : state.remainingCount === 0 ? 'No eligible tickets remain' : nextSlot ? 'Draw next · ' + state.prizes[nextSlot] : '✦ Draw winner'}}
         </button>
         <p class="empty-note" *ngIf="state && !state.remainingCount">No eligible tickets remain for a new draw or replacement.</p>
       </div>
     </section>
     <section class="prize-board" *ngIf="state">
-      <div class="board-heading"><h2>Prize board</h2><span>{{state.winners.length}} of 5 winners</span></div>
+      <div class="board-heading"><h2>Prize board</h2><span>{{state.winners.length}} of 8 winners</span></div>
       <div class="prize-cards">
         <article class="prize-card" *ngFor="let prize of state.prizes; let i = index" [class.current]="i === featured">
           <span class="prize-name">{{prize}}</span>
@@ -44,7 +44,7 @@
     </details>
     <!-- <p class="sync-note" *ngIf="state">Shared results refresh every 5 seconds. Winners are saved before they are revealed.</p> -->
   </div>
-  <dialog #prizeDialog class="prize-dialog" aria-labelledby="prize-settings-title" (close)="editing = false" (cancel)="busy ? $event.preventDefault() : closePrizes()">
+  <dialog *ngIf="state?.canManagePrizes" #prizeDialog class="prize-dialog" aria-labelledby="prize-settings-title" (close)="editing = false" (cancel)="busy ? $event.preventDefault() : closePrizes()">
     <form (ngSubmit)="savePrizes()">
       <h2 id="prize-settings-title">Prize settings</h2>
       <p>Completed prize names are locked.</p>
@@ -53,7 +53,7 @@
       <div class="dialog-actions"><button type="submit" [disabled]="busy">{{busy ? 'Saving…' : 'Save prizes'}}</button><button type="button" [disabled]="busy" (click)="closePrizes()">Cancel</button></div>
       <div class="clear-results-section">
         <h3>Clear test results</h3>
-        <p>Clear all winners, redraw history and exclusions for every admin. Saved prize names and attendance stay unchanged.</p>
+        <p>Clear all winners, redraw history and exclusions for all lottery users. Saved prize names and attendance stay unchanged.</p>
         <button type="button" class="clear-results" [disabled]="busy || !!syncError || !state?.history?.length" (click)="clearResults()">Clear draw results</button>
       </div>
     </form>

@@ -7,7 +7,7 @@ const loaded=new Module(filename,module);
 loaded.require=id=>id==='@angular/core'?{Component:()=>target=>target,ViewChild:()=>()=>{}}:{};
 loaded._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}}).outputText,filename);
 const {LotteryPage}=loaded.exports;
-const base=()=>({revision:0,prizes:['A','B','C','D','E'],winners:[],history:[],eligibleCount:2,remainingCount:2,excludedCount:0,previewTickets:['001','002']});
+const base=()=>({canManagePrizes:true,revision:0,prizes:['A','B','C','D','E','F','G','H'],winners:[],history:[],eligibleCount:2,remainingCount:2,excludedCount:0,previewTickets:['001','002']});
 const winner={employeeId:'E1',ticketNumber:'001',at:1,by:'admin'};
 const drawn=()=>({...base(),revision:1,winners:[winner],history:[{slot:0}],remainingCount:1,previewTickets:['002']});
 global.window={matchMedia:()=>({matches:true})};
@@ -53,4 +53,16 @@ test('failed clear refreshes saved results and never retries a destructive comma
  const calls=[];const p=page(async command=>{calls.push(command.action);if(command.action==='reset')throw new Error('Connection interrupted');return {...base(),revision:2};});
  p.state=drawn();p.settingsRevision=1;p.editing=true;
  await p.clearResults();assert.deepEqual(calls,['reset','state']);assert.equal(p.state.winners.length,0);assert.match(p.actionError,/Connection interrupted/);
+});
+test('eighth prize can be drawn and ninth prize is blocked',async()=>{
+ const calls=[];const state={...base(),revision:7,winners:Array.from({length:7},(_,i)=>({...winner,ticketNumber:String(i)}))};
+ const p=page(async command=>{calls.push(command);return {...state,revision:8,winners:[...state.winners,winner],history:[{slot:7}]};});
+ p.state=state;await p.draw(7);assert.equal(calls.length,1);assert.equal(calls[0].slot,7);assert.equal(p.nextSlot,8);assert.match(p.stageLabel,/8 of 8/);
+ await p.draw(8);assert.equal(calls.length,1);
+});
+
+test('lottery operators cannot open settings or submit settings and reset commands',async()=>{
+ const p=page(()=>{throw new Error('Must not call backend');});p.state={...drawn(),canManagePrizes:false};
+ p.prizeDialog={nativeElement:{showModal(){throw new Error('Must not open settings');}}};
+ p.openPrizes();await p.savePrizes();await p.clearResults();assert.equal(p.editing,false);assert.equal(p.busy,false);
 });

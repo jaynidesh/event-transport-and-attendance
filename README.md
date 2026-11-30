@@ -69,7 +69,7 @@ firebase deploy --only hosting
 
 ## Security and operations
 - Public users never read Realtime Database directly; `lookupTransport` uses an Admin SDK callable function and returns only transport information.
-- Attendance reads and writes require an authenticated, active staff UID. Database rules enforce attendance state values, server timestamps, and staff attribution. Non-attendance data is admin-only.
+- Attendance reads and writes require an authenticated, active staff UID with role `admin`, `staff`, `moderator` or `checkin`. Database rules enforce attendance state values, server timestamps, and staff attribution. Non-attendance data is admin-only.
 - Public lookup currently uses a **basic per-IP per-minute rate limit (15)**. It is not sufficient by itself against distributed attacks or Employee ID enumeration. Before production, enable Firebase App Check for Functions, configure abuse protection/monitoring, consider a second lookup secret (ticket number), and restrict event identifiers.
 - `lookupRateLimits` nodes accumulate; schedule periodic cleanup or replace with a TTL-backed store for long-running events.
 - An Employee ID is not a secret. Do not expose sensitive personal data in public responses. Anyone knowing a valid ID can retrieve the assigned transport details.
@@ -167,3 +167,13 @@ npm run grant-checkin -- YOUR_AUTH_UID eoy2026
 ```
 
 The account must already exist in Firebase Authentication. The script updates its event staff record to `role: "checkin", active: true`, preserving other fields. Reload the dashboard after a role change. This UI change requires Hosting deployment only; it does not change database read access.
+
+### Lottery-only access
+
+The `lottery_operator` role signs in to a page with **Lucky Draw** and **Sign out** only. It can run and redraw all eight prizes. Prize settings and clearing results are visible and available only to admins. Attendance, attendee export and imports are denied.
+
+```sh
+npm run grant-lottery -- YOUR_AUTH_UID eoy2026
+```
+
+The Auth account must already exist; use Firebase Admin credentials and `FIREBASE_DATABASE_URL`. Deploy the updated database rules, `functions:lottery`, and Hosting **before** granting this role. Compare local and live rules first because database deployment replaces the full rules document. See [lottery operations and deployment](docs/ADMIN_LOTTERY.md).

@@ -14,7 +14,8 @@
     "grant-moderator": "node scripts/grant-moderator.cjs",
     "grant-admin": "node scripts/grant-admin.cjs",
     "android:sync": "npm run build && cap sync android",
-    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug"
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "grant-lottery": "node scripts/grant-lottery.cjs"
   },
   "dependencies": {
     "@angular/animations": "^19.2.0",

@@ -62,3 +62,8 @@ test('nonboolean overwrite option is rejected',async()=>{
  const req=request(false);req.data.overwriteExisting='false';
  await assert.rejects(fixture().handler(req),{code:'invalid-argument'});
 });
+test('lottery operator cannot preview or import attendees',async()=>{
+ const f=fixture('lottery_operator');
+ await assert.rejects(f.handler(request()),{code:'permission-denied'});
+ await assert.rejects(f.handler(request(false)),{code:'permission-denied'});
+});
