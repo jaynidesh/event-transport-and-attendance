@@ -1,6 +1,6 @@
 const {randomInt}=require('node:crypto');
 const isLotteryAdmin=staff=>staff?.active===true&&staff.role==='admin';
-const canManageLottery=staff=>staff?.active===true&&['admin','lottery_operator'].includes(staff.role);
+const canManageLottery=staff=>staff?.active===true&&['admin','lottery_operator','lottery_drawer'].includes(staff.role);
 const DEFAULT_PRIZES=['Eighth prize','Seventh prize','Sixth prize','Fifth prize','Fourth prize','Third prize','Second prize','Grand prize'];
 const ticketOf=attendee=>typeof attendee?.ticketNumber==='string'?attendee.ticketNumber.trim():'';
 const ticketKey=ticket=>ticket.toUpperCase();
@@ -15,9 +15,9 @@ function stateOf(event) {
   prizes.push(name);
  }
  return {revision:saved.revision||0,prizes,
-  winners:saved.winners||[],history:saved.history||[],lastRequest:saved.lastRequest||null};
+  winners:saved.winners||[],history:saved.history||[],lastRequest:saved.lastRequest||null,presentation:saved.presentation||null};
 }
-function viewOf(event,uid) {
+function viewOf(event,uid,serverTime=Date.now()) {
  const state=stateOf(event),counts=new Map();
  const entries=Object.entries(event.attendees||{});
  for(const [,attendee] of entries){const key=ticketKey(ticketOf(attendee));if(key)counts.set(key,(counts.get(key)||0)+1);}
@@ -25,11 +25,11 @@ function viewOf(event,uid) {
  const usedIds=new Set(state.history.map(h=>h.winner.employeeId));
  const usedTickets=new Set(state.history.map(h=>ticketKey(h.winner.ticketNumber)));
  const remaining=eligible.filter(([id,a])=>!usedIds.has(id)&&!usedTickets.has(ticketKey(ticketOf(a))));
- return {state,remaining,response:{canManagePrizes:isLotteryAdmin(event.staff?.[uid]),revision:state.revision,prizes:state.prizes,winners:state.winners,history:state.history,
+ return {state,remaining,response:{serverTime,presentation:state.presentation,canManagePrizes:isLotteryAdmin(event.staff?.[uid]),revision:state.revision,prizes:state.prizes,winners:state.winners,history:state.history,
   eligibleCount:eligible.length,remainingCount:remaining.length,excludedCount:entries.length-eligible.length,
   previewTickets:remaining.map(([,a])=>ticketOf(a))}};
 }
-function createLotteryHandler(db,HttpsError,allowedEvents) {
+function createLotteryHandler(db,HttpsError,allowedEvents,{now=Date.now}={}) {
  return async request=>{
   const fail=(code,message)=>{throw new HttpsError(code,message);};
   if(!request.auth)fail('unauthenticated','Sign in with lottery access.');
@@ -47,10 +47,10 @@ function createLotteryHandler(db,HttpsError,allowedEvents) {
   }
   const uid=request.auth.uid,eventRef=db.ref(`events/${eventId}`);
   const initial=(await eventRef.get()).val();
-  if(!canManageLottery(initial?.staff?.[uid]))fail('permission-denied','Active administrator or lottery operator access is required.');
+  if(!canManageLottery(initial?.staff?.[uid]))fail('permission-denied','Active lottery access is required.');
   const needsAdmin=action==='prizes'||action==='reset';
   if(needsAdmin&&!isLotteryAdmin(initial?.staff?.[uid]))fail('permission-denied','Only administrators can change prize settings or clear results.');
-  if(action==='state')return viewOf(initial,uid).response;
+  if(action==='state')return viewOf(initial,uid,now()).response;
   let problem;
   const transaction=await eventRef.transaction(event=>{
    problem=undefined;
@@ -66,13 +66,15 @@ function createLotteryHandler(db,HttpsError,allowedEvents) {
     return event;
    }
    if(state.revision!==expectedRevision)return reject('aborted','The draw changed on another screen. Review the latest results before trying again.');
-   const at=Date.now();
+   const at=now();
+   if(state.presentation?.revealAt>at)return reject('failed-precondition','A draw is being revealed. Wait for it to finish before continuing.');
    if(action==='prizes'){
     if(state.winners.some((_,i)=>prizes[i]!==state.prizes[i]))return reject('failed-precondition','Prize names are locked once a winner has been drawn.');
     state.prizes=prizes;
    }else if(action==='reset'){
     state.winners=[];
     state.history=[];
+    state.presentation=null;
    }else{
     if(slot>state.winners.length)return reject('failed-precondition','Draw the prizes in order.');
     if(!remaining.length)return reject('failed-precondition','No eligible tickets remain. Check ticket numbers before drawing again.');
@@ -80,6 +82,7 @@ function createLotteryHandler(db,HttpsError,allowedEvents) {
     const winner={employeeId,ticketNumber:ticketOf(attendee),at,by:uid};
     const replacedWinner=state.winners[slot]||null;
     state.winners[slot]=winner;
+    state.presentation={id:requestId,slot,startedAt:at,revealAt:at+10000};
     state.history.push({action,requestId,slot,prize:state.prizes[slot],winner,replacedWinner,
      reason:replacedWinner?'did-not-come-forward':'initial-draw',at,by:uid});
    }
@@ -89,7 +92,7 @@ function createLotteryHandler(db,HttpsError,allowedEvents) {
   },undefined,false);
   if(problem)fail(problem.code,problem.message);
   if(!transaction.committed)fail('aborted','The draw could not be saved. Refresh the results before trying again.');
-  return viewOf(transaction.snapshot.val(),uid).response;
+  return viewOf(transaction.snapshot.val(),uid,now()).response;
  };
 }
 module.exports={createLotteryHandler};

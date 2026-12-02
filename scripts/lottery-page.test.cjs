@@ -2,9 +2,12 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),ts=require('typescript'),Module=require('node:module');
 const filename=require('node:path').resolve('src/app/pages/lottery/lottery.page.ts');
+const helperFile=require('node:path').resolve('src/app/services/lottery-presentation.ts');
+const helper=new Module(helperFile,module);
+helper._compile(ts.transpileModule(fs.readFileSync(helperFile,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,helperFile);
 const loaded=new Module(filename,module);
 // Only Angular decorators and browser APIs are substituted; exercise the real page methods.
-loaded.require=id=>id==='@angular/core'?{Component:()=>target=>target,ViewChild:()=>()=>{}}:{};
+loaded.require=id=>id==='@angular/core'?{Component:()=>target=>target,ViewChild:()=>()=>{}}:id==='../../services/lottery-presentation'?helper.exports:{};
 loaded._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}}).outputText,filename);
 const {LotteryPage}=loaded.exports;
 const base=()=>({canManagePrizes:true,revision:0,prizes:['A','B','C','D','E','F','G','H'],winners:[],history:[],eligibleCount:2,remainingCount:2,excludedCount:0,previewTickets:['001','002']});
@@ -65,4 +68,60 @@ test('lottery operators cannot open settings or submit settings and reset comman
  const p=page(()=>{throw new Error('Must not call backend');});p.state={...drawn(),canManagePrizes:false};
  p.prizeDialog={nativeElement:{showModal(){throw new Error('Must not open settings');}}};
  p.openPrizes();await p.savePrizes();await p.clearResults();assert.equal(p.editing,false);assert.equal(p.busy,false);
+});
+
+const pending=()=>({...drawn(),serverTime:1000,receivedAt:Date.now(),presentation:{id:'remote-1',slot:0,startedAt:1000,revealAt:11000},history:[{requestId:'remote-1',slot:0,winner,replacedWinner:null}]});
+test('remote draw refresh animates before revealing the saved winner and never replays the same draw',async()=>{
+ const state=pending(),p=page(async()=>state);
+ try {
+  const refresh=p.refresh();await Promise.resolve();
+  assert.equal(p.busy,true);assert.equal(p.state.winners.length,0);assert.equal(p.state.history.length,0);assert.equal(p.displayTicket,'––––');
+  p.resolveReveal();await refresh;assert.equal(p.displayTicket,'001');assert.equal(p.busy,false);assert.match(p.announcement,/winning ticket 001/);
+  await p.refresh();assert.equal(p.busy,false);assert.equal(p.displayTicket,'001');
+ } finally {p.ngOnDestroy();}
+});
+test('reconnecting during a draw hides its pending result; completed historical draws do not animate',async()=>{
+ const state=pending(),p=page(async()=>state);p.state=null;
+ try {
+  const refresh=p.refresh();await Promise.resolve();assert.equal(p.state.winners.length,0);assert.equal(p.busy,true);
+  p.resolveReveal();await refresh;
+  const historical=page(async()=>({...state,serverTime:12000}));await historical.refresh();assert.equal(historical.busy,false);assert.equal(historical.displayTicket,'001');historical.ngOnDestroy();
+ } finally {p.ngOnDestroy();}
+});
+test('replacement presentation keeps old winner on board until replacement reveal',async()=>{
+ const old={...winner,ticketNumber:'099'};
+ const state={...pending(),history:[{requestId:'initial',slot:0,winner:old,replacedWinner:null},{requestId:'remote-1',slot:0,winner,replacedWinner:old}]};
+ const p=page(async()=>state);
+ try{const refresh=p.refresh();await Promise.resolve();assert.equal(p.state.winners[0].ticketNumber,'099');assert.equal(p.state.history.length,1);p.resolveReveal();await refresh;assert.equal(p.state.winners[0].ticketNumber,'001');}finally{p.ngOnDestroy();}
+});
+test('server-relative reveal timing ignores device clock skew and accounts for locally elapsed time',()=>{
+ const state={...pending(),receivedAt:100000};
+ assert.equal(helper.exports.remainingRevealMs(state,103000),7000);
+ assert.equal(helper.exports.remainingRevealMs(state,111000),0);
+});
+async function withPresentationTimers(run){
+ const original={setTimeout,clearTimeout,setInterval,clearInterval};const jobs=new Map();let id=0;
+ global.setTimeout=(fn,delay)=>{jobs.set(++id,{fn,delay,type:'timeout'});return id;};
+ global.setInterval=(fn,delay)=>{jobs.set(++id,{fn,delay,type:'interval'});return id;};
+ global.clearTimeout=global.clearInterval=key=>jobs.delete(key);
+ try{await run(jobs);}finally{Object.assign(global,original);global.window.matchMedia=()=>({matches:true});}
+}
+test('normal-motion remote animation spins eligible tickets and reveals via the scheduled remaining-time callback',async()=>{
+ await withPresentationTimers(async jobs=>{
+  global.window.matchMedia=()=>({matches:false});
+  const state={...pending(),serverTime:4000},p=page(async()=>state);
+  try{
+   const read=p.refresh();await Promise.resolve();
+   const spin=[...jobs.values()].find(job=>job.type==='interval');assert.equal(spin.delay,85);spin.fn();assert.ok(['001','002'].includes(p.displayTicket));
+   const reveal=[...jobs.values()].find(job=>job.type==='timeout');assert.ok(reveal.delay>6900&&reveal.delay<=7000);
+   reveal.fn();await read;assert.equal(p.displayTicket,'001');assert.match(p.announcement,/winning ticket 001/);assert.equal(jobs.size,0);
+  }finally{p.ngOnDestroy();}
+ });
+});
+test('navigating away during an active remote animation clears timers without revealing',async()=>{
+ await withPresentationTimers(async jobs=>{
+  global.window.matchMedia=()=>({matches:false});const p=page(async()=>pending());
+  const read=p.refresh();await Promise.resolve();assert.equal(p.busy,true);assert.equal(jobs.size,2);
+  p.ngOnDestroy();await read;assert.equal(jobs.size,0);assert.equal(p.state.winners.length,0);assert.equal(p.displayTicket,'––––');
+ });
 });

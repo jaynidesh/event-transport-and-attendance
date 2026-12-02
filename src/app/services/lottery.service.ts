@@ -5,10 +5,15 @@ import { environment } from '../../environments/environment';
 
 export interface LotteryWinner { employeeId: string; ticketNumber: string; at: number; by: string; }
 export interface LotteryHistory {
+  requestId?: string;
   slot: number; prize: string; winner: LotteryWinner; replacedWinner: LotteryWinner | null;
   reason: 'initial-draw' | 'did-not-come-forward'; at: number; by: string;
 }
+export interface LotteryPresentation { id: string; slot: number; startedAt: number; revealAt: number; }
 export interface LotteryState {
+  presentation?: LotteryPresentation | null;
+  serverTime?: number;
+  receivedAt?: number;
   canManagePrizes: boolean;
   revision: number; prizes: string[]; winners: LotteryWinner[]; history: LotteryHistory[];
   eligibleCount: number; remainingCount: number; excludedCount: number; previewTickets: string[];
@@ -22,6 +27,7 @@ export type LotteryCommand =
 export class LotteryService {
   async request(command: LotteryCommand): Promise<LotteryState> {
     const call = httpsCallable<LotteryCommand & { eventId: string }, LotteryState>(functions, 'lottery');
-    return (await call({ ...command, eventId: environment.eventId })).data;
+    const state = (await call({ ...command, eventId: environment.eventId })).data;
+    return { ...state, receivedAt: Date.now() };
   }
 }

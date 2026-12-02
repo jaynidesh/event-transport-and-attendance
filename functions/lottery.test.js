@@ -5,16 +5,16 @@ class HttpsError extends Error {constructor(code,message){super(message);this.co
 const attendee=(ticketNumber,status='present',registrationStatus='attending')=>({ticketNumber,registrationStatus,attendance:{status}});
 function fixture(attendees=Object.fromEntries(Array.from({length:8},(_,i)=>['E'+i,attendee(String(i).padStart(3,'0'))]))) {
  let event={staff:{admin:{active:true,role:'admin'}},attendees,settings:{eventName:'EOY'}};
- let hook=()=>{};
+ let hook=()=>{};let clock=100000;let advancePerCall=10001;
  const db={ref:()=>({get:async()=>({val:()=>structuredClone(event)}),transaction:async fn=>{
   hook(event);const next=fn(structuredClone(event));
   if(next===undefined)return {committed:false,snapshot:{val:()=>structuredClone(event)}};
   event=next;return {committed:true,snapshot:{val:()=>structuredClone(event)}};
  }})};
- const handler=createLotteryHandler(db,HttpsError,new Set(['eoy2026']));
+ const handler=createLotteryHandler(db,HttpsError,new Set(['eoy2026']),{now:()=>clock});
  let sequence=0;
- return {get event(){return event;},before(fn){hook=fn;},handler,
-  call(data={}){return handler({auth:{uid:'admin'},data:{eventId:'eoy2026',action:'state',...data}});},
+ return {get event(){return event;},before(fn){hook=fn;},handler,freeze(){advancePerCall=0;},advance(ms){clock+=ms;},
+  call(data={}){clock+=advancePerCall;return handler({auth:{uid:'admin'},data:{eventId:'eoy2026',action:'state',...data}});},
   draw(slot,revision=event.lottery?.revision||0,id){return this.call({action:'draw',slot,expectedRevision:revision,requestId:id||`request-${++sequence}`});}
  };
 }
@@ -45,7 +45,7 @@ test('exhausted redraw fails atomically, keeping the existing winner and history
 test('stale admin command is rejected; retrying the same request never creates another draw',async()=>{
  const f=fixture();const first=await f.draw(0,0,'same-request');
  await assert.rejects(f.draw(0,0,'other-request'),{code:'aborted'});
- const retried=await f.draw(0,0,'same-request');assert.deepEqual(retried,first);assert.equal(f.event.lottery.history.length,1);
+ const retried=await f.draw(0,0,'same-request');assert.deepEqual(retried.winners,first.winners);assert.equal(retried.revision,first.revision);assert.equal(f.event.lottery.history.length,1);
 });
 test('anonymous, non-admin, inactive and invalid event requests are rejected',async()=>{
  const f=fixture();await assert.rejects(f.handler({data:{eventId:'eoy2026',action:'state'}}),{code:'unauthenticated'});
@@ -96,7 +96,7 @@ test('confirmed reset clears results and exclusions, preserves prizes and attend
  const state=await f.call(command);
  assert.deepEqual(state.winners,[]);assert.deepEqual(state.history,[]);assert.equal(state.remainingCount,8);
  assert.deepEqual(state.prizes,before.lottery.prizes);assert.deepEqual(f.event.attendees,before.attendees);assert.equal(state.revision,3);
- assert.deepEqual(await f.call(command),state);
+ assert.equal((await f.call(command)).revision,state.revision);
  await assert.rejects(f.draw(0,2),{code:'aborted'});
  const next=await f.draw(0);assert.equal(next.winners.length,1);
  await assert.rejects(f.call(command),{code:'aborted'});assert.equal(f.event.lottery.winners.length,1);
@@ -141,4 +141,35 @@ test('inactive or revoked lottery operators cannot read or mutate lottery state'
  await assert.rejects(f.call(),{code:'permission-denied'});
  f.event.staff.admin.active=true;f.before(event=>{event.staff.admin.role='staff';});
  await assert.rejects(f.draw(0),{code:'permission-denied'});assert.equal(f.event.lottery,undefined);
+});
+test('drawer can draw and redraw but cannot edit prizes or reset',async()=>{
+ const f=fixture();f.event.staff.admin.role='lottery_drawer';
+ const initial=await f.call();assert.equal(initial.canManagePrizes,false);
+ const result=await f.draw(0);assert.equal(result.winners.length,1);assert.equal(result.presentation.slot,0);
+ const replacement=await f.draw(0);
+ assert.notEqual(replacement.winners[0].ticketNumber,result.winners[0].ticketNumber);
+ assert.equal(replacement.history[1].replacedWinner.ticketNumber,result.winners[0].ticketNumber);
+ assert.ok(!replacement.previewTickets.includes(result.winners[0].ticketNumber));
+ await assert.rejects(f.call({action:'prizes',prizes:initial.prizes,expectedRevision:1,requestId:'drawer-settings'}),{code:'permission-denied'});
+ await assert.rejects(f.call({action:'reset',confirmed:true,expectedRevision:1,requestId:'drawer-reset'}),{code:'permission-denied'});
+ assert.equal((await f.draw(1)).winners.length,2);
+});
+test('shared presentation locks all further mutations until reveal and same-request retry stays idempotent',async()=>{
+ const f=fixture();f.freeze();const first=await f.draw(0,0,'remote-trigger');
+ assert.equal(first.presentation.id,'remote-trigger');assert.equal(first.presentation.revealAt-first.serverTime,10000);
+ const retry=await f.draw(0,0,'remote-trigger');assert.equal(retry.revision,1);
+ await assert.rejects(f.draw(1,1),{code:'failed-precondition'});
+ await assert.rejects(f.call({action:'reset',confirmed:true,expectedRevision:1,requestId:'early-reset'}),{code:'failed-precondition'});
+ f.advance(9999);await assert.rejects(f.draw(1,1),{code:'failed-precondition'});
+ f.advance(1);assert.equal((await f.draw(1,1)).winners.length,2);
+});
+test('all screens receive the same presentation and a legacy lottery has none',async()=>{
+ const f=fixture();f.freeze();assert.equal((await f.call()).presentation,null);
+ const first=await f.draw(0);f.advance(3000);const screen=await f.call();
+ assert.deepEqual(screen.presentation,first.presentation);assert.equal(screen.presentation.revealAt-screen.serverTime,7000);
+ assert.deepEqual(screen.winners,first.winners);
+});
+test('revoked drawer permission is checked again at transaction commit',async()=>{
+ const f=fixture();f.event.staff.admin.role='lottery_drawer';await f.draw(0);f.before(event=>{event.staff.admin.active=false;});
+ await assert.rejects(f.draw(0),{code:'permission-denied'});
 });

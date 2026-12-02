@@ -2,6 +2,7 @@ import { Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/co
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { remainingRevealMs, beforeReveal } from '../../services/lottery-presentation';
 import { LotteryService, LotteryState } from '../../services/lottery.service';
 
 @Component({
@@ -26,6 +27,7 @@ export class LotteryPage implements OnInit, OnDestroy {
   draftPrizes: string[] = [];
   settingsRevision = 0;
   private destroyed = false;
+  private revealedDrawId = '';
   private generation = 0;
   private pollTimer?: ReturnType<typeof setInterval>;
   private animationTimer?: ReturnType<typeof setInterval>;
@@ -37,7 +39,7 @@ export class LotteryPage implements OnInit, OnDestroy {
     void this.refresh();
     this.pollTimer = setInterval(() => {
       if (!this.busy && !this.refreshing && !this.editing && !document.hidden) void this.refresh();
-    }, 5000);
+    }, 1000);
   }
   ngOnDestroy() {
     this.destroyed = true;
@@ -71,7 +73,7 @@ export class LotteryPage implements OnInit, OnDestroy {
     this.refreshing = true;
     try {
       const state = await this.lottery.request({ action: 'state' });
-      if (generation === this.generation) this.accept(state);
+      if (!this.destroyed && generation === this.generation) await this.present(state);
     } catch (error: any) {
       if (!this.destroyed && generation === this.generation) this.syncError = error?.message || 'Unable to refresh the shared draw. Please retry.';
     } finally {
@@ -93,21 +95,9 @@ export class LotteryPage implements OnInit, OnDestroy {
     this.busy = true;
     this.actionError = '';
     this.featured = slot;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const pool = this.state.previewTickets;
-    if (!reduced) this.animationTimer = setInterval(() => {
-      this.displayTicket = pool[Math.floor(Math.random() * pool.length)] || '––––';
-    }, 85);
-    const reveal = new Promise<void>(resolve => {
-      this.resolveReveal = resolve;
-      this.revealTimer = setTimeout(resolve, reduced ? 0 : 10000);
-    });
     try {
-      const [state] = await Promise.all([
-        this.lottery.request({ action: 'draw', slot, expectedRevision: revision, requestId: crypto.randomUUID() }), reveal,
-      ]);
-      this.stopAnimation();
-      if (!this.destroyed) this.accept(state);
+      const state = await this.lottery.request({ action: 'draw', slot, expectedRevision: revision, requestId: crypto.randomUUID() });
+      if (!this.destroyed) await this.present(state);
     } catch (error: any) {
       this.stopAnimation();
       if (!this.destroyed) {
@@ -116,6 +106,38 @@ export class LotteryPage implements OnInit, OnDestroy {
         this.displayTicket = this.state?.winners[this.featured]?.ticketNumber || '––––';
       }
     } finally { if (!this.destroyed) this.busy = false; }
+  }
+  private async present(state: LotteryState) {
+    if (this.destroyed || (this.state && state.revision < this.state.revision)) return;
+    const presentation = state.presentation;
+    const duration = remainingRevealMs(state);
+    if (!presentation || duration === 0 || presentation.id === this.revealedDrawId) {
+      this.accept(state);
+      return;
+    }
+    this.stopAnimation();
+    this.busy = true;
+    this.syncError = '';
+    this.state = beforeReveal(state);
+    this.featured = presentation.slot;
+    this.displayTicket = '––––';
+    this.announcement = `Drawing ${state.prizes[presentation.slot]}`;
+    const pool = [...state.previewTickets, state.winners[presentation.slot].ticketNumber];
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.animationTimer = setInterval(() => {
+        this.displayTicket = pool[Math.floor(Math.random() * pool.length)] || '––––';
+      }, 85);
+    }
+    await new Promise<void>(resolve => {
+      this.resolveReveal = resolve;
+      this.revealTimer = setTimeout(resolve, duration);
+    });
+    this.stopAnimation();
+    if (this.destroyed) return;
+    this.revealedDrawId = presentation.id;
+    this.accept(state);
+    this.announcement = `${state.prizes[presentation.slot]}, winning ticket ${this.displayTicket}`;
+    this.busy = false;
   }
   private stopAnimation() {
     clearInterval(this.animationTimer);

@@ -22,7 +22,7 @@
         <div class="digits" [class.long-ticket]="digits.length > 6" aria-hidden="true"><span class="digit" *ngFor="let digit of digits; trackBy: trackIndex">{{digit}}</span></div>
         <span class="sr-only" role="status" aria-atomic="true">{{announcement}}</span>
         <button type="button" class="launch-draw" (click)="draw(nextSlot)" [disabled]="!canDraw || nextSlot >= 8">
-          {{busy ? 'Saving the draw…' : nextSlot >= 8 ? 'All eight prizes drawn' : !state ? 'Loading…' : state.remainingCount === 0 ? 'No eligible tickets remain' : nextSlot ? 'Draw next · ' + state.prizes[nextSlot] : '✦ Draw winner'}}
+          {{busy ? 'Drawing…' : nextSlot >= 8 ? 'All eight prizes drawn' : !state ? 'Loading…' : state.remainingCount === 0 ? 'No eligible tickets remain' : nextSlot ? 'Draw next · ' + state.prizes[nextSlot] : '✦ Draw winner'}}
         </button>
         <p class="empty-note" *ngIf="state && !state.remainingCount">No eligible tickets remain for a new draw or replacement.</p>
       </div>

@@ -4,6 +4,23 @@ Admins open **Staff dashboard → Launch lottery draw**. Lottery operators sign 
 
 Existing five-prize draws keep their saved names, winners and history, with three new slots appended. New draws default from Eighth prize through Grand prize. Pending names can be changed in Prizes.
 
+## Triggering the big screen from another login
+
+1. Sign in as `lottery_operator` on the big-screen device, open **Lucky Draw**, and select **Full screen**. Keep the page visible and connected.
+2. On a separate device/browser profile, sign in as `lottery_drawer`. It opens `/staff/lottery-control` with the next prize and a **Draw winner** button.
+3. Click **Draw winner** on the controller. Firebase saves the winner and a shared presentation deadline. Within the next one-second poll, the big screen starts/resumes the animation, then reveals that same winner. The pending winner stays out of the visible prize board and history until reveal.
+4. The controller disables its button during the reveal. Afterward it can trigger the next prize. The controller lists completed prizes with Redraw buttons. A confirmed redraw replaces that prize and excludes the old winner, with the same big-screen animation. Drawers cannot change prize names or clear results.
+
+A screen reconnecting during the 10-second window resumes the remaining animation; a completed draw displays directly without replay. Reduced-motion viewers wait for the same reveal without spinning digits. Network and polling delay can affect exact visual synchronization. The controller does not check whether a display is online: keep the big-screen page open before triggering. No extra Firebase database read permission is granted.
+
+Grant the new role to an **existing Firebase Auth account** using Admin credentials and `FIREBASE_DATABASE_URL`:
+
+```sh
+npm run grant-lottery-drawer -- YOUR_AUTH_UID eoy2026
+```
+
+This sets `role: "lottery_drawer", active: true`, preserving other staff fields. Drawer accounts cannot access attendance or imports. Existing `lottery_operator` and admin permissions are unchanged. For this remote feature, deploy `functions:lottery` and Hosting together; the current attendance allowlist already excludes the new role. If the lottery-role database rules have not been deployed, deploy those restrictions before granting either lottery-only role. Rebuild Android APKs when using the new flow inside the installed app.
+
 ## Running the eight prizes
 
 1. Check attendee ticket assignments in the dashboard.
@@ -14,7 +31,7 @@ Existing five-prize draws keep their saved names, winners and history, with thre
 
 All attendee records enter regardless of registration or attendance status, including Pending, Absent, Not attending, and records without those status fields. A ticket must be a nonblank string and unique across the event after trimming and case normalization; missing/ambiguous tickets are excluded and counted. Leading zeros are preserved. Previously selected people AND ticket numbers remain excluded, including replaced winners and later ticket reassignments. The stage never invents numbers outside the eligible pool for its animation.
 
-Results refresh across open lottery pages every five seconds while the page is visible and no dialog/command is active. Another lottery user acting on stale results receives a conflict and refreshed results. After an interrupted request, review the refreshed prize board: a winner may already have been saved. The page does not automatically retry a draw.
+Results refresh across open lottery pages every second while the page is visible and no dialog/command is active. Each draw has a shared 10-second reveal deadline; another draw, settings save or reset cannot commit until that reveal finishes. Another lottery user acting on stale results receives a conflict and refreshed results. After an interrupted request, review the refreshed prize board: a winner may already have been saved. The page does not automatically retry a draw.
 
 ## Clearing results after testing
 
@@ -72,3 +89,7 @@ Before the event, verify with an authorized admin in a separate test event/proje
 - Browser verification was attempted with a local fictional-data preview, but the browser access host was unavailable. Visual layout, mobile/fullscreen behavior, real Firebase integration and live authorization remain unverified. No production deployment, real draw, or clearing of live results was performed.
 
 - Lottery role verification: backend tests exercise operator draw/redraw, denied settings/reset, and revoked/inactive denial; guard tests cover redirects and other-role rejection; import tests reject the operator. Database policy tests evaluate the checked-in rule expressions with snapshot substitutes, not the Firebase emulator. Production rule deployment and live account testing remain unverified.
+
+## Remote-draw validation (1 December 2026)
+
+Backend and page tests cover drawer authorization, shared 10-second presentation metadata, mutation locking, idempotent retries, remote/initial-load animation, hiding pending results, no replay of completed draws, controller duplicate clicks, lost responses, server-relative time, normal/reduced-motion paths and timer cleanup. The normal-motion tests invoke a controlled scheduler; these are not physical screen/browser tests. Independent review found and prompted a fix for the winner's accessible announcement. Production build passed. The existing CSV-import-validation test remains the sole suite failure. No deployment, account grant, actual draw, Firebase-emulator integration or two-device browser validation was performed.

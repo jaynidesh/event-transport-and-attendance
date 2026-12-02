@@ -68,3 +68,14 @@ test('lottery route guard requires login and denies other staff roles',async()=>
  const inactive=guardFixture('src/app/services/lottery.guard.ts',{active:false,role:'lottery_operator'}).lotteryGuard;
  assert.equal(await inactive({}, {url:'/staff/lottery'}),'/staff/login');
 });
+test('drawer login lands on controller, cannot access attendance/import, and display route redirects to controller',async()=>{
+ const staff={active:true,role:'lottery_drawer'},access=roles();
+ assert.equal(access.staffLanding(staff),'/staff/lottery-control');
+ assert.equal(access.loginDestination(staff,'lottery'),'/staff/lottery-control');
+ assert.equal(access.loginDestination(staff,'import'),'/staff/lottery-control');
+ assert.equal(access.canAccessAttendance(staff),false);assert.equal(permitted('lottery_drawer'),false);assert.equal(permitted('lottery_drawer',true),false);
+ assert.equal(await guardFixture('src/app/services/lottery.guard.ts',staff).lotteryGuard({}, {url:'/staff/lottery'}),'/staff/lottery-control');
+ const guard=guardFixture('src/app/services/lottery.guard.ts',staff).lotteryControllerGuard;
+ assert.equal(await guard({}, {url:'/staff/lottery-control'}),true);
+ assert.equal(await guardFixture('src/app/services/lottery.guard.ts',{active:true,role:'lottery_operator'}).lotteryControllerGuard({}, {url:'/staff/lottery-control'}),'/staff/lottery-home');
+});

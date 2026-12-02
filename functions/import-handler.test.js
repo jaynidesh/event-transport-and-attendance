@@ -67,3 +67,8 @@ test('lottery operator cannot preview or import attendees',async()=>{
  await assert.rejects(f.handler(request()),{code:'permission-denied'});
  await assert.rejects(f.handler(request(false)),{code:'permission-denied'});
 });
+test('lottery drawer cannot preview or import attendees',async()=>{
+ const f=fixture('lottery_drawer');
+ await assert.rejects(f.handler(request()),{code:'permission-denied'});
+ await assert.rejects(f.handler(request(false)),{code:'permission-denied'});
+});

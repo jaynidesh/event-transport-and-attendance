@@ -177,3 +177,13 @@ npm run grant-lottery -- YOUR_AUTH_UID eoy2026
 ```
 
 The Auth account must already exist; use Firebase Admin credentials and `FIREBASE_DATABASE_URL`. Deploy the updated database rules, `functions:lottery`, and Hosting **before** granting this role. Compare local and live rules first because database deployment replaces the full rules document. See [lottery operations and deployment](docs/ADMIN_LOTTERY.md).
+
+### Remote lottery drawer
+
+Use `lottery_drawer` for a separate login that triggers the **next** prize from `/staff/lottery-control`. A `lottery_operator` keeps the lottery page open on the big screen; it automatically animates and reveals the saved winner. Drawers can redraw completed prizes after confirmation, but cannot edit prizes, reset results or access attendance/imports.
+
+```sh
+npm run grant-lottery-drawer -- YOUR_AUTH_UID eoy2026
+```
+
+Deploy the updated `lottery` Function and Hosting before use; ensure the lottery-only attendance rules are already deployed. See [remote draw setup](docs/ADMIN_LOTTERY.md).
