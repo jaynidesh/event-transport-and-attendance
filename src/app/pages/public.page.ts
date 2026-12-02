@@ -8,7 +8,7 @@ import { LookupResult, EventNotice } from "../services/models";
   imports: [CommonModule, FormsModule],
   template: `
 <section class="hero"><div class="eyebrow">SBM EOY TRANSPORT INFORMATION</div><h1>Find your transport details</h1><p>Enter your ticket number to view your pickup and drop-off arrangements.</p></section>
-<section class="panel search"><label for="employee">Ticket number</label><div class="inline"><input #ticketSearch id="employee" type="text" inputmode="numeric" enterkeyhint="search" [(ngModel)]="id" (keyup.enter)="search()" placeholder="001 or ticket 5001" maxlength="64"/><button [disabled]="loading || !id.trim()" (click)="search()">{{loading?'Searching…':'Search transport'}}</button></div><p class="error" *ngIf="error">{{error}}</p></section>
+<section class="panel search"><label for="employee">Ticket number</label><div class="inline"><input #ticketSearch id="employee" type="text" inputmode="numeric" enterkeyhint="search" [(ngModel)]="id" (keyup.enter)="search()" placeholder="Enter your lucky draw ticket number here" maxlength="64"/><button [disabled]="loading || !id.trim()" (click)="search()">{{loading?'Searching…':'Search transport'}}</button></div><p class="error" *ngIf="error">{{error}}</p></section>
 <section *ngIf="result" class="results"><div class="panel"><h2>{{notice.eventName || 'Your event transport'}}</h2><p *ngIf="result.ticketNumber">Ticket number: <strong>{{result.ticketNumber}}</strong></p><button *ngIf="result.ticketNumber" type="button" (click)="lotteryDialog.showModal()">See lottery ticket</button></div>
 <div class="cards"><article class="panel" *ngIf="result.transport?.pickup as leg"><div class="eyebrow">PICKUP</div><h2>Pickup information</h2><dl><dt>Pickup point</dt><dd>{{leg.point || 'To be confirmed'}}</dd><dt>Time</dt><dd>{{leg.time || 'To be confirmed'}}</dd><dt>Route</dt><dd>{{leg.route || '—'}}</dd><dt>Vehicle</dt><dd>{{leg.vehicle || '—'}}</dd><dt>Driver</dt><dd>{{leg.driverName || '—'}}</dd><dt>Driver phone</dt><dd><a *ngIf="leg.driverPhone" [href]="'tel:'+leg.driverPhone">{{leg.driverPhone}}</a></dd><dt>Coordinator</dt><dd>{{leg.coordinator || '—'}}</dd></dl></article>
 <article class="panel" *ngIf="result.transport?.dropoff as leg"><div class="eyebrow">DROP-OFF</div><h2>Drop-off information</h2><dl><dt>Address</dt><dd>{{leg.region || 'To be confirmed'}}</dd><dt>Route</dt><dd>{{leg.route || '—'}}</dd><dt>Vehicle</dt><dd>{{leg.vehicle || '—'}}</dd><dt>Driver</dt><dd>{{leg.driverName || '—'}}</dd><dt>Driver phone</dt><dd><a *ngIf="leg.driverPhone" [href]="'tel:'+leg.driverPhone">{{leg.driverPhone}}</a></dd><dt>Coordinator</dt><dd>{{leg.coordinator || '—'}}</dd></dl></article></div>
@@ -102,7 +102,9 @@ export class PublicPage implements OnInit {
     this.result = null;
     try {
       this.result = await this.events.lookup(this.id);
-      console.log("Lookup result:", this.result);
+      if (!this.result.transport?.pickup && !this.result.transport?.dropoff) {
+        this.error = "No transport assignment found for this ticket number.";
+      }
     } catch (e: any) {
       this.error =
         e?.code === "functions/not-found"

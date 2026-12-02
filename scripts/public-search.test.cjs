@@ -19,3 +19,11 @@ test('public search dismisses keyboard even when lookup fails',async()=>{
  page.id='001';page.ticketSearch={nativeElement:{blur(){blurred=true;}}};
  await page.search();assert.equal(blurred,true);assert.match(page.error,/No transport assignment/);assert.equal(page.loading,false);
 });
+test('public search keeps the lottery ticket when no transport is assigned',async()=>{
+ const page=new PublicPage({lookup:async()=>({employeeId:'4444',ticketNumber:'004444',transport:{}})});
+ page.id='4444';
+ await page.search();
+ assert.equal(page.result.ticketNumber,'004444');
+ assert.match(page.error,/No transport assignment/);
+ assert.equal(page.loading,false);
+});

@@ -39,8 +39,7 @@ exports.lookupTransport=onCall({region:'us-central1',maxInstances:10,concurrency
   });
  if(!match)throw new HttpsError('not-found','No transport assignment found for this ticket number.');
  const attendee=match.attendee;
- if(!attendee.transport?.pickup&&!attendee.transport?.dropoff)throw new HttpsError('not-found','No transport assignment found for this ticket number.');
- return {employeeId:match.id,ticketNumber:attendee.ticketNumber||'',transport:attendee.transport};
+ return {employeeId:match.id,ticketNumber:attendee.ticketNumber||'',transport:attendee.transport||{}};
 });
 
 const {createImportHandler}=require('./import-handler');
