@@ -24,7 +24,7 @@ This sets `role: "lottery_drawer", active: true`, preserving other staff fields.
 ## Running the eight prizes
 
 1. Check attendee ticket assignments in the dashboard.
-2. Open **Prizes** to set eight distinct names (up to 48 characters each). Defaults run from Eighth prize to Grand prize. Completed prizes cannot be renamed.
+2. Open **Staff dashboard → Settings → Prizes** to set eight distinct names (up to 48 characters each). Defaults run from Eighth prize to Grand prize. Completed prizes cannot be renamed.
 3. Click **Draw winner**, then **Draw next** for each remaining prize. The server saves each selection before the winning number is revealed.
 4. If a winner does not come forward, use **Redraw** on that prize and confirm the displayed ticket. The replacement occupies the same slot. The old winner remains excluded and appears in history as **did not come forward**; their attendance record is unchanged.
 5. Clicking a winning number displays that prize on the main stage. Redraw remains available after all eight prizes are drawn, provided another eligible ticket remains.
@@ -35,7 +35,7 @@ Results refresh across open lottery pages every second while the page is visible
 
 ## Clearing results after testing
 
-Open **Prizes → Clear test results → Clear draw results**. Confirm the warning to permanently clear the eight winners, redraw history and ticket exclusions for all lottery users. Cancel makes no changes. Saved prize names and all attendance records are preserved; eligible previous winners can enter a new draw again.
+Open **Staff dashboard → Settings → Prizes → Clear test results → Clear draw results**. Confirm the warning to permanently clear the eight winners, redraw history and ticket exclusions for all lottery users. Cancel makes no changes. Saved prize names and all attendance records are preserved; eligible previous winners can enter a new draw again.
 
 The server requires an active admin, explicit confirmation and the revision captured when settings were opened. If another lottery user changes the draw, clearing fails and refreshes the latest results for review. The revision increases rather than restarting, so old draw/reset requests cannot overwrite the new round. Other screens pick up the cleared results on their next refresh. Unsaved prize-name edits are not saved by clearing results.
 
@@ -93,3 +93,15 @@ Before the event, verify with an authorized admin in a separate test event/proje
 ## Remote-draw validation (1 December 2026)
 
 Backend and page tests cover drawer authorization, shared 10-second presentation metadata, mutation locking, idempotent retries, remote/initial-load animation, hiding pending results, no replay of completed draws, controller duplicate clicks, lost responses, server-relative time, normal/reduced-motion paths and timer cleanup. The normal-motion tests invoke a controlled scheduler; these are not physical screen/browser tests. Independent review found and prompted a fix for the winner's accessible announcement. Production build passed. The existing CSV-import-validation test remains the sole suite failure. No deployment, account grant, actual draw, Firebase-emulator integration or two-device browser validation was performed.
+
+## Blacklisted tickets
+
+Admins open **Staff dashboard → Settings → Blacklisted tickets**, enter lottery ticket numbers separated by commas or new lines, and select **Save blacklist**. Use the stored lottery ticket number, including leading zeros, rather than the employee ID. Matching ignores case and surrounding whitespace; duplicate entries are combined. Numbers may be listed before their attendees are imported. Emptying and saving the list removes all manual exclusions.
+
+Blacklisted attendees keep their pickup/drop-off details and event notice. Their lottery ticket panel/modal is hidden on subsequent lookups. Existing open tickets are not remotely recalled. The server excludes the listed tickets from draws, redraws and animation previews. Operators and drawers cannot view or edit the list. The lottery stage does not display the blacklist exclusion count.
+
+Removing a ticket restores eligibility only if its ticket is valid, unique and has not already won. Blacklisting a previous winner does not rewrite results or history; use confirmed Redraw if a replacement is needed. **Clear draw results preserves the blacklist.** Settings cannot be saved during a reveal; stale saves refresh the state and require reopening the editor.
+
+The list is stored at `events/eoy2026/lottery/blacklistedTickets`. Public lookup returns only `lotteryEligible`, never the list. Deploy both callable changes before Hosting; an older lookup response without the flag hides the ticket panel until the backend is updated.
+
+Blacklist validation (3 December 2026): 52 focused tests passed; full suite 102/103 with the existing import-validation wording failure. Angular compilation and production build passed with existing dashboard warnings. Fresh code review found no important defects. Browser and live Firebase behavior remain unverified; no deployment was performed.

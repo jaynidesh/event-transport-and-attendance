@@ -14,12 +14,15 @@ export interface LotteryState {
   presentation?: LotteryPresentation | null;
   serverTime?: number;
   receivedAt?: number;
+  blacklistedTickets?: string[];
+  blacklistedCount?: number;
   canManagePrizes: boolean;
   revision: number; prizes: string[]; winners: LotteryWinner[]; history: LotteryHistory[];
   eligibleCount: number; remainingCount: number; excludedCount: number; previewTickets: string[];
 }
 export type LotteryCommand =
   | { action: 'state' }
+  | { action: 'blacklist'; blacklistedTickets: string[]; expectedRevision: number; requestId: string }
   | { action: 'reset'; confirmed: true; expectedRevision: number; requestId: string }
   | { action: 'draw'; slot: number; expectedRevision: number; requestId: string }
   | { action: 'prizes'; prizes: string[]; expectedRevision: number; requestId: string };

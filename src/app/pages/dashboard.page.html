@@ -17,6 +17,7 @@
     <button type="button" class="secondary" [disabled]="loading || refreshing || !eligible.length" (click)="exportCsv()">Export CSV</button>
     <button type="button" class="secondary" *ngIf="isAdmin" routerLink="/staff/import">Import employees</button>
   </div>
+  <app-lottery-settings *ngIf="isAdmin" [settingsOnly]="true"></app-lottery-settings>
   <p>Export includes all eligible attendees. Import is available to administrators.</p>
 </section>
 <div class="refresh-status" role="status" aria-live="polite" aria-atomic="true">

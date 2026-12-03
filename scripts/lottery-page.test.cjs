@@ -7,7 +7,7 @@ const helper=new Module(helperFile,module);
 helper._compile(ts.transpileModule(fs.readFileSync(helperFile,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,helperFile);
 const loaded=new Module(filename,module);
 // Only Angular decorators and browser APIs are substituted; exercise the real page methods.
-loaded.require=id=>id==='@angular/core'?{Component:()=>target=>target,ViewChild:()=>()=>{}}:id==='../../services/lottery-presentation'?helper.exports:{};
+loaded.require=id=>id==='@angular/core'?{Component:()=>target=>target,ViewChild:()=>()=>{},Input:()=>()=>{}}:id==='../../services/lottery-presentation'?helper.exports:{};
 loaded._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}}).outputText,filename);
 const {LotteryPage}=loaded.exports;
 const base=()=>({canManagePrizes:true,revision:0,prizes:['A','B','C','D','E','F','G','H'],winners:[],history:[],eligibleCount:2,remainingCount:2,excludedCount:0,previewTickets:['001','002']});
@@ -124,4 +124,26 @@ test('navigating away during an active remote animation clears timers without re
   const read=p.refresh();await Promise.resolve();assert.equal(p.busy,true);assert.equal(jobs.size,2);
   p.ngOnDestroy();await read;assert.equal(jobs.size,0);assert.equal(p.state.winners.length,0);assert.equal(p.displayTicket,'––––');
  });
+});
+test('blacklist editor preserves zeros, captures revision and prevents duplicate saves',async()=>{
+ const pending=deferred(),calls=[];const p=page(command=>{calls.push(command);return pending.promise;});
+ p.state.blacklistedTickets=['001'];p.openBlacklist();assert.equal(p.draftBlacklist,'001');p.draftBlacklist='001, abc\n002';
+ const first=p.saveBlacklist();await p.saveBlacklist();assert.equal(calls.length,1);assert.deepEqual(calls[0].blacklistedTickets,['001','abc','002']);assert.equal(calls[0].expectedRevision,0);
+ pending.resolve({...base(),revision:1,blacklistedTickets:['001','ABC','002']});await first;assert.equal(p.editing,false);
+});
+test('blacklist editor denies operators and retains draft on ordinary errors',async()=>{
+ const p=page(async()=>{throw new Error('Offline');});p.state.canManagePrizes=false;p.openBlacklist();assert.equal(p.editing,false);
+ p.state.canManagePrizes=true;p.openBlacklist();p.draftBlacklist='001';await p.saveBlacklist();assert.equal(p.draftBlacklist,'001');assert.equal(p.editing,true);assert.match(p.actionError,/Offline/);
+});
+test('stale blacklist save refreshes state and requires reopening settings',async()=>{
+ const calls=[];const p=page(async command=>{calls.push(command.action);if(command.action==='blacklist')throw {code:'functions/aborted',message:'Changed'};return {...base(),revision:2,blacklistedTickets:['002']};});
+ p.openBlacklist();p.draftBlacklist='001';await p.saveBlacklist();assert.deepEqual(calls,['blacklist','state']);assert.equal(p.editing,false);assert.equal(p.state.revision,2);p.openBlacklist();assert.equal(p.draftBlacklist,'002');assert.equal(p.blacklistRevision,2);
+});
+
+test('dashboard settings load without playing the draw presentation',async()=>{
+ const state={...drawn(),presentation:{id:'active',slot:0,startedAt:Date.now(),revealAt:Date.now()+10000},serverTime:Date.now()};
+ const p=page(async()=>state);p.settingsOnly=true;
+ let presented=false;p.present=async()=>{presented=true;};
+ await p.refresh();assert.equal(presented,false);assert.equal(p.state.revision,1);assert.equal(p.busy,false);
+ p.drawStage=undefined;p.ngOnDestroy();
 });

@@ -1,13 +1,21 @@
-<section #drawStage class="draw-page" aria-label="Lottery draw">
-  <header class="draw-toolbar">
+<section #drawStage [class.draw-page]="!settingsOnly" [attr.aria-label]="settingsOnly ? 'Lottery settings' : 'Lottery draw'">
+  <div *ngIf="settingsOnly" class="dashboard-lottery-settings">
+    <p *ngIf="loading" role="status">Loading lottery settings…</p>
+    <div class="draw-error" role="alert" *ngIf="syncError">{{syncError}} <button type="button" (click)="refresh()" [disabled]="refreshing || busy">Retry</button></div>
+    <div class="lottery-settings-actions" *ngIf="state?.canManagePrizes">
+      <button type="button" class="secondary" (click)="openPrizes()" [disabled]="loading || busy || !!syncError">Prizes</button>
+      <button type="button" class="secondary" (click)="openBlacklist()" [disabled]="loading || busy || !!syncError">Excluded tickets</button>
+    </div>
+    <p class="draw-error" role="alert" *ngIf="actionError && !editing">{{actionError}}</p>
+  </div>
+  <header class="draw-toolbar" *ngIf="!settingsOnly">
     <a routerLink="/staff/dashboard">← Staff home</a>
     <strong>✦ Lucky Ticket</strong>
     <div class="toolbar-actions">
-      <button *ngIf="state?.canManagePrizes" type="button" (click)="openPrizes()" [disabled]="!state || busy || !!syncError">Prizes</button>
       <button type="button" (click)="fullscreen()">⛶ Full screen</button>
     </div>
   </header>
-  <div class="draw-content">
+  <div class="draw-content" *ngIf="!settingsOnly">
     <div class="draw-eyebrow">SBM STAFF END OF YEAR PARTY · 05/12/2026</div>
     <h1><span aria-hidden="true">✦</span> Lucky Draw <span aria-hidden="true">✦</span></h1>
     <p class="pool-summary" *ngIf="state">{{state.remainingCount}} tickets remaining · {{state.eligibleCount}} eligible tickets</p>
@@ -44,6 +52,17 @@
     </details>
     <!-- <p class="sync-note" *ngIf="state">Shared results refresh every 5 seconds. Winners are saved before they are revealed.</p> -->
   </div>
+  <dialog *ngIf="state?.canManagePrizes" #blacklistDialog class="prize-dialog" aria-labelledby="blacklist-title" (close)="editing = false" (cancel)="busy ? $event.preventDefault() : closeBlacklist()">
+    <form (ngSubmit)="saveBlacklist()">
+      <h2 id="blacklist-title">Excluded tickets</h2>
+      <p>These tickets cannot enter draws or view their lottery ticket. Transport details remain available.</p>
+      <label for="blacklist-tickets">Ticket numbers, separated by commas or new lines</label>
+      <textarea id="blacklist-tickets" name="blacklistedTickets" [(ngModel)]="draftBlacklist" rows="8" [disabled]="busy"></textarea>
+      <p>Keep leading zeros. Remove a number to allow it again. Clearing draw results keeps this list. Existing winners stay recorded; use Redraw to replace them.</p>
+      <p class="settings-error" role="alert" *ngIf="actionError">{{actionError}}</p>
+      <div class="dialog-actions"><button type="submit" [disabled]="busy">{{busy ? 'Saving…' : 'Save list'}}</button><button type="button" [disabled]="busy" (click)="closeBlacklist()">Cancel</button></div>
+    </form>
+  </dialog>
   <dialog *ngIf="state?.canManagePrizes" #prizeDialog class="prize-dialog" aria-labelledby="prize-settings-title" (close)="editing = false" (cancel)="busy ? $event.preventDefault() : closePrizes()">
     <form (ngSubmit)="savePrizes()">
       <h2 id="prize-settings-title">Prize settings</h2>
@@ -53,7 +72,7 @@
       <div class="dialog-actions"><button type="submit" [disabled]="busy">{{busy ? 'Saving…' : 'Save prizes'}}</button><button type="button" [disabled]="busy" (click)="closePrizes()">Cancel</button></div>
       <div class="clear-results-section">
         <h3>Clear test results</h3>
-        <p>Clear all winners, redraw history and exclusions for all lottery users. Saved prize names and attendance stay unchanged.</p>
+        <p>Clear all winners, redraw history and exclusions for all lottery users. Saved prize names, blacklisted tickets and attendance stay unchanged.</p>
         <button type="button" class="clear-results" [disabled]="busy || !!syncError || !state?.history?.length" (click)="clearResults()">Clear draw results</button>
       </div>
     </form>

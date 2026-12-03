@@ -9,7 +9,7 @@ import { LookupResult, EventNotice } from "../services/models";
   template: `
 <section class="hero"><div class="eyebrow">SBM EOY TRANSPORT INFORMATION</div><h1>Find your transport details</h1><p>Enter your ticket number to view your pickup and drop-off arrangements.</p></section>
 <section class="panel search"><label for="employee">Ticket number</label><div class="inline"><input #ticketSearch id="employee" type="text" inputmode="numeric" enterkeyhint="search" [(ngModel)]="id" (keyup.enter)="search()" placeholder="Enter your lucky draw ticket number here" maxlength="64"/><button [disabled]="loading || !id.trim()" (click)="search()">{{loading?'Searching…':'Search transport'}}</button></div><p class="error" *ngIf="error">{{error}}</p></section>
-<section *ngIf="result" class="results"><div class="panel"><h2>{{notice.eventName || 'Your event transport'}}</h2><p *ngIf="result.ticketNumber">Ticket number: <strong>{{result.ticketNumber}}</strong></p><button *ngIf="result.ticketNumber" type="button" (click)="lotteryDialog.showModal()">See lottery ticket</button></div>
+<section *ngIf="result" class="results"><div class="panel" *ngIf="canViewLotteryTicket"><h2>{{notice.eventName || 'Your event transport'}}</h2><p *ngIf="result.ticketNumber">Ticket number: <strong>{{result.ticketNumber}}</strong></p><button *ngIf="result.ticketNumber" type="button" (click)="openLotteryTicket()">See lottery ticket</button></div>
 <div class="cards"><article class="panel" *ngIf="result.transport?.pickup as leg"><div class="eyebrow">PICKUP</div><h2>Pickup information</h2><dl><dt>Pickup point</dt><dd>{{leg.point || 'To be confirmed'}}</dd><dt>Time</dt><dd>{{leg.time || 'To be confirmed'}}</dd><dt>Route</dt><dd>{{leg.route || '—'}}</dd><dt>Vehicle</dt><dd>{{leg.vehicle || '—'}}</dd><dt>Driver</dt><dd>{{leg.driverName || '—'}}</dd><dt>Driver phone</dt><dd><a *ngIf="leg.driverPhone" [href]="'tel:'+leg.driverPhone">{{leg.driverPhone}}</a></dd><dt>Coordinator</dt><dd>{{leg.coordinator || '—'}}</dd></dl></article>
 <article class="panel" *ngIf="result.transport?.dropoff as leg"><div class="eyebrow">DROP-OFF</div><h2>Drop-off information</h2><dl><dt>Address</dt><dd>{{leg.region || 'To be confirmed'}}</dd><dt>Route</dt><dd>{{leg.route || '—'}}</dd><dt>Vehicle</dt><dd>{{leg.vehicle || '—'}}</dd><dt>Driver</dt><dd>{{leg.driverName || '—'}}</dd><dt>Driver phone</dt><dd><a *ngIf="leg.driverPhone" [href]="'tel:'+leg.driverPhone">{{leg.driverPhone}}</a></dd><dt>Coordinator</dt><dd>{{leg.coordinator || '—'}}</dd></dl></article></div>
 </section>
@@ -22,7 +22,7 @@ import { LookupResult, EventNotice } from "../services/models";
   <p *ngIf="!noticeLoading && !noticeError && !notice.departureNotice && !notice.emergencyContactName && !notice.emergencyPhone">No event notice is available yet.</p>
 </div>
 <dialog #lotteryDialog class="lottery-dialog" aria-label="Your lottery ticket" (click)="dismissTicket($event)">
-  <div class="ticket-view">
+  <div class="ticket-view" *ngIf="canViewLotteryTicket">
     <button type="button" class="ticket-close" aria-label="Close lottery ticket" autofocus (click)="lotteryDialog.close()">×</button>
     <div class="ticket-shadow">
       <div class="lottery-ticket">
@@ -68,6 +68,8 @@ import { LookupResult, EventNotice } from "../services/models";
 export class PublicPage implements OnInit {
   @ViewChild("ticketSearch") ticketSearch?: ElementRef<HTMLInputElement>;
   @ViewChild("lotteryDialog") lotteryDialog?: ElementRef<HTMLDialogElement>;
+  get canViewLotteryTicket() { return !!this.result?.ticketNumber && this.result?.lotteryEligible === true; }
+  openLotteryTicket() { if (this.canViewLotteryTicket) this.lotteryDialog?.nativeElement.showModal(); }
   dismissTicket(event: MouseEvent) {
     if (event.target === this.lotteryDialog?.nativeElement) {
       this.lotteryDialog.nativeElement.close();

@@ -173,3 +173,24 @@ test('revoked drawer permission is checked again at transaction commit',async()=
  const f=fixture();f.event.staff.admin.role='lottery_drawer';await f.draw(0);f.before(event=>{event.staff.admin.active=false;});
  await assert.rejects(f.draw(0),{code:'permission-denied'});
 });
+
+let blacklistSequence=0;
+const saveBlacklist=(f,tickets,revision=f.event.lottery?.revision||0)=>f.call({action:'blacklist',blacklistedTickets:tickets,expectedRevision:revision,requestId:`blacklist-${++blacklistSequence}`});
+test('blacklist normalizes tickets, filters draws and previews, and survives reset',async()=>{
+ const f=fixture({A:attendee('001'),B:attendee('abc'),C:attendee('1')});
+ let s=await saveBlacklist(f,[' 001 ','ABC','abc']);assert.deepEqual(s.blacklistedTickets,['001','ABC']);assert.equal(s.blacklistedCount,2);assert.deepEqual(s.previewTickets,['1']);
+ s=await f.draw(0);assert.equal(s.winners[0].ticketNumber,'1');await assert.rejects(f.draw(0),{code:'failed-precondition'});
+ s=await f.call({action:'reset',confirmed:true,expectedRevision:s.revision,requestId:'reset-blacklist'});assert.deepEqual(s.blacklistedTickets,['001','ABC']);assert.deepEqual(s.previewTickets,['1']);
+ s=await saveBlacklist(f,[]);assert.equal(s.remainingCount,3);
+});
+test('blacklist is admin-only including commit-time revocation and stale saves',async()=>{
+ for(const role of ['lottery_operator','lottery_drawer']){const f=fixture();await saveBlacklist(f,['000']);f.event.staff.admin.role=role;assert.equal((await f.call()).blacklistedTickets,undefined);await assert.rejects(saveBlacklist(f,[]),{code:'permission-denied'});}
+ const f=fixture();await saveBlacklist(f,['000']);await assert.rejects(saveBlacklist(f,['001'],0),{code:'aborted'});
+ f.before(e=>{e.staff.admin.role='lottery_operator';});await assert.rejects(saveBlacklist(f,[]),{code:'permission-denied'});
+});
+test('blacklist validates input and protects reveal and winner history',async()=>{
+ const f=fixture();for(const tickets of [null,'001',[1],[''],['x'.repeat(65)],Array(10001).fill('1')])await assert.rejects(saveBlacklist(f,tickets),{code:'invalid-argument'});
+ f.freeze();let s=await f.draw(0);await assert.rejects(saveBlacklist(f,['001']),{code:'failed-precondition'});f.advance(10001);
+ const winner=s.winners[0];s=await saveBlacklist(f,[winner.ticketNumber]);assert.deepEqual(s.winners[0],winner);
+ s=await saveBlacklist(f,[]);assert.ok(!s.previewTickets.includes(winner.ticketNumber));
+});

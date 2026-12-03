@@ -1,3 +1,4 @@
+const {isBlacklisted}=require('./lottery-eligibility');
 const {findAttendee}=require('./lookup-attendee');
 const {onCall,HttpsError}=require('firebase-functions/v2/https');
 const {getDatabase}=require('firebase-admin/database');
@@ -39,7 +40,9 @@ exports.lookupTransport=onCall({region:'us-central1',maxInstances:10,concurrency
   });
  if(!match)throw new HttpsError('not-found','No transport assignment found for this ticket number.');
  const attendee=match.attendee;
- return {employeeId:match.id,ticketNumber:attendee.ticketNumber||'',transport:attendee.transport||{}};
+ const blacklist=(await db.ref(`events/${eventId}/lottery/blacklistedTickets`).get()).val()||[];
+ const lotteryEligible=typeof attendee.ticketNumber==='string'&&!!attendee.ticketNumber.trim()&&!isBlacklisted(attendee.ticketNumber,blacklist);
+ return {employeeId:match.id,ticketNumber:attendee.ticketNumber||'',transport:attendee.transport||{},lotteryEligible};
 });
 
 const {createImportHandler}=require('./import-handler');

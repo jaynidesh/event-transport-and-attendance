@@ -27,3 +27,10 @@ test('public search keeps the lottery ticket when no transport is assigned',asyn
  assert.match(page.error,/No transport assignment/);
  assert.equal(page.loading,false);
 });
+test('blacklisted lookup closes prior modal and retains transport without ticket access',async()=>{
+ const transport={pickup:{point:'Pickup'}};let closed=false,opened=false;
+ const page=new PublicPage({lookup:async()=>({employeeId:'4444',ticketNumber:'004444',transport,lotteryEligible:false})});
+ page.lotteryDialog={nativeElement:{close(){closed=true;},showModal(){opened=true;}}};page.id='4444';
+ await page.search();assert.equal(closed,true);assert.deepEqual(page.result.transport,transport);assert.equal(page.canViewLotteryTicket,false);page.openLotteryTicket();assert.equal(opened,false);
+ page.result.lotteryEligible=true;assert.equal(page.canViewLotteryTicket,true);page.openLotteryTicket();assert.equal(opened,true);
+});

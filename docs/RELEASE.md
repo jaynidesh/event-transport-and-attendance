@@ -170,3 +170,17 @@ Data imports performed (if any):
 Known limitations:
 Previous release / rollback artifacts:
 ```
+
+## Lottery blacklist release (3 December 2026)
+
+Deploy both changed callables before the frontend:
+
+```sh
+firebase deploy --only functions:lottery,functions:lookupTransport --project sbmeoy-76e19
+npm run build
+firebase deploy --only hosting --project sbmeoy-76e19
+```
+
+No database-rule change or reset is required. These commands do not populate the blacklist. An administrator maintains it using **Staff dashboard → Settings → Blacklisted tickets** after deployment. Existing installations need the updated frontend; rebuild the Android app when applicable.
+
+Verify with controlled test records: a blacklisted ticket retains transport but cannot open its lottery ticket, does not enter the preview or draw pool, and remains excluded after clearing test results. Confirm operator/drawer accounts cannot edit the list. Removing an entry must preserve previous-winner exclusions. Do not clear or run live event draws merely to test deployment.

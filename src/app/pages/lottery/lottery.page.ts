@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { Component, ElementRef, Input, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -6,12 +6,17 @@ import { remainingRevealMs, beforeReveal } from '../../services/lottery-presenta
 import { LotteryService, LotteryState } from '../../services/lottery.service';
 
 @Component({
+  selector: 'app-lottery-settings',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './lottery.page.html',
   styleUrl: './lottery.page.css',
 })
 export class LotteryPage implements OnInit, OnDestroy {
+  @Input() settingsOnly = false;
+  @ViewChild('blacklistDialog') blacklistDialog?: ElementRef<HTMLDialogElement>;
+  draftBlacklist = '';
+  blacklistRevision = 0;
   @ViewChild('prizeDialog') prizeDialog?: ElementRef<HTMLDialogElement>;
   @ViewChild('drawStage', { static: true }) drawStage!: ElementRef<HTMLElement>;
   state: LotteryState | null = null;
@@ -46,7 +51,7 @@ export class LotteryPage implements OnInit, OnDestroy {
     this.generation++;
     clearInterval(this.pollTimer);
     this.stopAnimation();
-    if (document.fullscreenElement === this.drawStage.nativeElement) void document.exitFullscreen().catch(() => {});
+    if (document.fullscreenElement === this.drawStage?.nativeElement) void document.exitFullscreen().catch(() => {});
   }
   get canDraw() { return !!this.state && !this.loading && !this.busy && !this.syncError && this.state.remainingCount > 0; }
   get nextSlot() { return this.state?.winners.length || 0; }
@@ -73,7 +78,10 @@ export class LotteryPage implements OnInit, OnDestroy {
     this.refreshing = true;
     try {
       const state = await this.lottery.request({ action: 'state' });
-      if (!this.destroyed && generation === this.generation) await this.present(state);
+      if (!this.destroyed && generation === this.generation) {
+        if (this.settingsOnly) this.accept(state);
+        else await this.present(state);
+      }
     } catch (error: any) {
       if (!this.destroyed && generation === this.generation) this.syncError = error?.message || 'Unable to refresh the shared draw. Please retry.';
     } finally {
@@ -145,6 +153,32 @@ export class LotteryPage implements OnInit, OnDestroy {
     this.resolveReveal?.();
     this.resolveReveal = undefined;
   }
+  openBlacklist() {
+    if (!this.state?.canManagePrizes || this.busy || this.syncError) return;
+    this.draftBlacklist = (this.state.blacklistedTickets || []).join('\n');
+    this.blacklistRevision = this.state.revision;
+    this.editing = true;
+    this.actionError = '';
+    this.blacklistDialog?.nativeElement.showModal();
+  }
+  closeBlacklist() { this.blacklistDialog?.nativeElement.close(); this.editing = false; }
+  async saveBlacklist() {
+    if (!this.state?.canManagePrizes || this.busy) return;
+    this.busy = true;
+    this.actionError = '';
+    this.generation++;
+    this.refreshing = false;
+    try {
+      const blacklistedTickets = this.draftBlacklist.split(/[,\r\n]+/).map(t => t.trim()).filter(Boolean);
+      const state = await this.lottery.request({ action: 'blacklist', blacklistedTickets, expectedRevision: this.blacklistRevision, requestId: crypto.randomUUID() });
+      if (!this.destroyed) { this.accept(state); this.closeBlacklist(); }
+    } catch (error: any) {
+      if (!this.destroyed) {
+        this.actionError = error?.message || 'Unable to save blacklisted tickets.';
+        if (['functions/aborted', 'functions/permission-denied'].includes(error?.code)) { this.closeBlacklist(); await this.refresh(); }
+      }
+    } finally { if (!this.destroyed) this.busy = false; }
+  }
   openPrizes() {
     if (!this.state?.canManagePrizes || this.busy || this.syncError) return;
     this.draftPrizes = [...this.state.prizes];
@@ -171,7 +205,7 @@ export class LotteryPage implements OnInit, OnDestroy {
   }
   async clearResults() {
     if (!this.state?.canManagePrizes || !this.state.history.length || this.busy || this.syncError) return;
-    if (!confirm('Are you sure you want to clear ALL draw results? This permanently clears all eight winners, redraw history and ticket exclusions for all lottery users. Prize names and attendance records will be kept. This cannot be undone.')) return;
+    if (!confirm('Are you sure you want to clear ALL draw results? This permanently clears all eight winners, redraw history and ticket exclusions for all lottery users. Prize names, blacklisted tickets and attendance records will be kept. This cannot be undone.')) return;
     this.busy = true;
     this.actionError = '';
     this.generation++;
