@@ -29,8 +29,9 @@
         <h2>{{state?.prizes?.[featured] || 'Eight prizes. Eight lucky winners.'}}</h2>
         <div class="digits" [class.long-ticket]="digits.length > 6" aria-hidden="true"><span class="digit" *ngFor="let digit of digits; trackBy: trackIndex">{{digit}}</span></div>
         <span class="sr-only" role="status" aria-atomic="true">{{announcement}}</span>
-        <button type="button" class="launch-draw" (click)="draw(nextSlot)" [disabled]="!canDraw || nextSlot >= 8">
-          {{busy ? 'Drawing…' : nextSlot >= 8 ? 'All eight prizes drawn' : !state ? 'Loading…' : state.remainingCount === 0 ? 'No eligible tickets remain' : nextSlot ? 'Draw next · ' + state.prizes[nextSlot] : '✦ Draw winner'}}
+        <button type="button" class="launch-draw" [class.is-pressed]="busy" (click)="draw(nextSlot)" [disabled]="!canDraw || nextSlot >= 8">
+          <span class="sr-only">{{busy ? 'Drawing…' : nextSlot >= 8 ? 'All eight prizes drawn' : !state ? 'Loading…' : state.remainingCount === 0 ? 'No eligible tickets remain' : nextSlot ? 'Draw next · ' + state.prizes[nextSlot] : 'Draw winner'}}</span>
+          <span class="launch-draw-face" aria-hidden="true"></span>
         </button>
         <p class="empty-note" *ngIf="state && !state.remainingCount">No eligible tickets remain for a new draw or replacement.</p>
       </div>
