@@ -22,6 +22,7 @@ export class LotteryPage implements OnInit, OnDestroy {
   state: LotteryState | null = null;
   featured = 0;
   displayTicket = '––––';
+  winnerCelebrating = false;
   busy = false;
   loading = true;
   refreshing = false;
@@ -90,6 +91,7 @@ export class LotteryPage implements OnInit, OnDestroy {
   }
   selectPrize(slot: number) {
     if (this.busy || !this.state?.winners[slot]) return;
+    this.winnerCelebrating = false;
     this.featured = slot;
     this.displayTicket = this.state.winners[slot].ticketNumber;
   }
@@ -101,6 +103,7 @@ export class LotteryPage implements OnInit, OnDestroy {
     this.generation++; // Discard a read that began before this command.
     this.refreshing = false;
     this.busy = true;
+    this.winnerCelebrating = false;
     this.actionError = '';
     this.featured = slot;
     try {
@@ -120,9 +123,17 @@ export class LotteryPage implements OnInit, OnDestroy {
     const presentation = state.presentation;
     const duration = remainingRevealMs(state);
     if (!presentation || duration === 0 || presentation.id === this.revealedDrawId) {
+      const newWinner = !!presentation && !!this.state &&
+        presentation.id !== this.state.presentation?.id &&
+        presentation.id !== this.revealedDrawId;
       this.accept(state);
+      if (newWinner) {
+        this.revealedDrawId = presentation!.id;
+        this.winnerCelebrating = true;
+      }
       return;
     }
+    this.winnerCelebrating = false;
     this.stopAnimation();
     this.busy = true;
     this.syncError = '';
@@ -144,6 +155,7 @@ export class LotteryPage implements OnInit, OnDestroy {
     if (this.destroyed) return;
     this.revealedDrawId = presentation.id;
     this.accept(state);
+    this.winnerCelebrating = true;
     this.announcement = `${state.prizes[presentation.slot]}, winning ticket ${this.displayTicket}`;
     this.busy = false;
   }
